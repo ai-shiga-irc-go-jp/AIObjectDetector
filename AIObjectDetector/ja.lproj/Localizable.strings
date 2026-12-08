@@ -1,0 +1,105 @@
+/*
+  Localizable.strings
+  AIObjectDetector (ja)
+
+  Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture
+*/
+
+/* Common */
+"common.ok" = "OK";
+"common.cancel" = "キャンセル";
+"common.save" = "保存";
+"common.delete" = "削除";
+"common.clear" = "クリア";
+"common.close" = "閉じる";
+"common.add" = "追加";
+"common.reset" = "リセット";
+"common.confirm" = "確認";
+"common.error" = "エラー";
+"common.unknown" = "不明";
+"common.unselected" = "未選択";
+
+/* Default Models & Labels */
+"model.default.yolo26n" = "COCOデータセット物体検出モデル";
+"model.default.strawberry" = "いちごカウントモデル";
+"model.default.nut" = "ナット表裏カウントモデル";
+"label.total" = "合計";
+"label.main_icon" = "メインアイコン（合計）";
+
+/* Main Screen & History */
+"main.history.empty" = "履歴はありません";
+"main.history.loading" = "履歴を読み込み中...";
+"main.history.delete.select_error" = "削除する履歴を選択してください。";
+"main.history.delete.title" = "履歴の削除";
+"main.history.delete.confirm_multiple" = "選択した %d 件の履歴を削除しますか？\nこの操作は取り消せません。";
+"main.history.export.select_error" = "出力する履歴を選択してください。";
+"main.button.video_count" = "動画ファイルカウント";
+"main.button.video_count_running" = "動画ファイルカウント（カウント中）";
+"main.button.video_count_completed" = "動画ファイルカウント（カウント完了）";
+"log_detail.delete.message" = "この記録を削除してもよろしいですか？";
+
+/* CSV Export */
+"csv.header.date" = "日時";
+"csv.header.title" = "タイトル";
+"csv.header.total" = "合計";
+"csv.filename.fallback" = "履歴";
+"csv.filename.multiple_format" = "%@など.csv";
+
+/* Analysis Screen & Loading */
+"analysis.loading.model" = "AIモデルを準備中...";
+"analysis.save.title" = "カウント記録の保存";
+"analysis.save.message" = "タイトルを入力";
+"analysis.save.placeholder" = "タイトル";
+"analysis.clear.message" = "カウントをゼロにクリアしますか？";
+"analysis.clear.action" = "クリアする";
+"analysis.default_title.camera" = "リアルタイムカウント記録";
+"analysis.default_title.image_fallback" = "画像";
+"analysis.default_title.file_format" = "%@のカウント記録";
+"analysis.default_title.video_fallback" = "動画カウント記録";
+"loading.preparing_video" = "動画を準備中...";
+"loading.loading_image" = "画像を読み込み中...";
+
+/* Settings & Support */
+"settings.reset.title" = "設定のリセット";
+"settings.reset.message" = "すべての設定を初期値に戻しますか？";
+"settings.support.header" = "サポート・情報";
+"settings.support.manual" = "操作マニュアル";
+"settings.support.privacy_policy" = "プライバシーポリシー";
+
+/* Model Sync & Model Management */
+"model_sync.added_header" = "【追加されたモデル】";
+"model_sync.removed_header" = "【削除されたモデル】";
+"model_sync.alert.title" = "モデルリストが自動更新されました";
+"model_list.title" = "AIモデルの管理";
+"model_list.rename.title" = "名前を変更";
+"model_list.delete.title" = "削除の確認";
+"model_list.delete.message" = "モデルと履歴データを削除します、よろしいですか";
+"model_list.menu.label_management" = "ラベル管理";
+"model_list.importing" = "モデルをインポート中...";
+"model_list.add.title" = "モデルの追加";
+"model_list.add.message" = "リストに表示する名前を入力してください";
+
+/* Label Management */
+"label_mgmt.title_format" = "ラベル管理: %@";
+"label_mgmt.loading" = "ラベル情報を読み込み中...";
+"label_mgmt.sort.label" = "ソート:";
+"label_mgmt.sort.default" = "標準";
+"label_mgmt.sort.icon" = "アイコン";
+"label_mgmt.sort.color" = "枠色";
+"label_mgmt.sort.sound" = "サウンド";
+"label_mgmt.color_well.title_format" = "%@ の枠色";
+"label_mgmt.color_clear.title" = "枠色のクリア";
+"label_mgmt.color_clear.message_format" = "「%@」の枠色指定を解除しますか？";
+"label_mgmt.icon_sheet.title_format" = "%@のアイコン";
+"label_mgmt.icon_sheet.message" = "画像の取得方法を選んでください";
+"label_mgmt.icon_sheet.system" = "システムアイコンから選ぶ";
+"label_mgmt.icon_sheet.in_app" = "アプリ内画像から選ぶ";
+"label_mgmt.icon_sheet.camera" = "カメラで撮影";
+"label_mgmt.icon_sheet.photo_library" = "写真から選ぶ";
+"label_mgmt.icon_sheet.files" = "ファイルから選ぶ";
+"label_mgmt.icon_sheet.remove" = "アイコンを削除";
+"label_mgmt.camera_unavailable" = "カメラが使用できません";
+"label_mgmt.symbol_picker.title" = "アイコン検索";
+"label_mgmt.symbol_picker.placeholder" = "英語で検索 (例: car, star)";
+"label_mgmt.in_app_picker.title" = "アプリ内画像から選ぶ";
+"label_mgmt.in_app_picker.load_failed_format" = "読込失敗: %@";

@@ -1,0 +1,13 @@
+# Xcodeの個人設定・状態ファイル
+*.xcuserstate
+xcuserdata/
+
+# Mac特有の隠しファイル（フォルダの表示設定など）
+.DS_Store
+
+# ビルド時に生成される一時ファイル（容量が大きいため不要）
+build/
+DerivedData/
+
+# Swift Package Manager の個人状態（パッケージを使っている場合）
+.swiftpm/xcode/

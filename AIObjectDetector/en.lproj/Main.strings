@@ -1,0 +1,127 @@
+/*
+  Main.strings
+  AIObjectDetector (en)
+
+  Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture
+*/
+
+/* Class = "UINavigationItem"; title = "AI物体検出カウンター"; ObjectID = "jXy-ja-7tu"; */
+"jXy-ja-7tu.title" = "AI Object Detection Counter";
+
+/* Class = "UIButton"; configuration.title = "リアルタイムカウント"; ObjectID = "oKz-f2-c95"; */
+"oKz-f2-c95.configuration.title" = "Real-Time Count";
+"oKz-f2-c95.normalTitle" = "Real-Time Count";
+
+/* Class = "UIButton"; configuration.title = "動画ファイルカウント"; ObjectID = "sOI-is-KZS"; */
+"sOI-is-KZS.configuration.title" = "Video File Count";
+
+/* Class = "UIButton"; configuration.title = "静止画ファイルカウント"; ObjectID = "9lE-Eu-BxA"; */
+"9lE-Eu-BxA.configuration.title" = "Image File Count";
+
+/* Class = "UILabel"; text = "履歴"; ObjectID = "44v-0e-DcM"; */
+"44v-0e-DcM.text" = "History";
+
+/* Class = "UINavigationItem"; title = "履歴"; ObjectID = "8YZ-7v-THC"; */
+"8YZ-7v-THC.title" = "History";
+
+/* Class = "UINavigationItem"; title = "設定"; ObjectID = "2aw-do-ALY"; */
+"2aw-do-ALY.title" = "Settings";
+
+/* Class = "UINavigationItem"; title = "設定"; ObjectID = "ZzY-bO-r5R"; */
+"ZzY-bO-r5R.title" = "Settings";
+
+/* Class = "UIBarButtonItem"; title = "初期値"; ObjectID = "um8-34-Cj1"; */
+"um8-34-Cj1.title" = "Reset";
+
+/* Class = "UIButton"; configuration.title = "保存"; ObjectID = "T4u-Qp-zHB"; */
+"T4u-Qp-zHB.configuration.title" = "Save";
+
+/* Class = "UIButton"; configuration.title = "クリア"; ObjectID = "dqg-h0-Vd7"; */
+"dqg-h0-Vd7.configuration.title" = "Clear";
+
+/* Class = "UITableViewSection"; headerTitle = "モデルファイル選択と管理"; ObjectID = "hFB-ZW-wRE"; */
+"hFB-ZW-wRE.headerTitle" = "AI Model Selection & Management";
+"hFB-ZW-wRE.footerTitle" = "Select the AI model used for object detection.";
+
+/* Class = "UITableViewSection"; headerTitle = "検出信頼度スコアの許容値"; ObjectID = "bgO-O2-ZWS"; */
+"bgO-O2-ZWS.headerTitle" = "Confidence Threshold";
+"bgO-O2-ZWS.footerTitle" = "0.0 (include low-confidence) to 1.0 (high-confidence only)";
+
+/* Class = "UITableViewSection"; headerTitle = "物体検出枠の重なりの許容度"; ObjectID = "7cj-nw-qxb"; */
+"7cj-nw-qxb.headerTitle" = "Overlap Threshold (IoU)";
+"7cj-nw-qxb.footerTitle" = "0.0 (no overlap allowed) to 1.0 (allow overlap)";
+
+/* Class = "UITableViewSection"; headerTitle = "動画処理のスキップコマ数"; ObjectID = "3HN-U8-qbs"; */
+"3HN-U8-qbs.headerTitle" = "Video Frame Skip";
+"3HN-U8-qbs.footerTitle" = "0 (all frames) to 3 (skip frames between detections)";
+
+/* Class = "UITableViewSection"; headerTitle = "物体枠の太さ"; ObjectID = "V1t-Yh-6Y9"; */
+"V1t-Yh-6Y9.headerTitle" = "Bounding Box Line Width";
+"V1t-Yh-6Y9.footerTitle" = "1–20 px";
+
+/* Class = "UITableViewSection"; headerTitle = "物体枠の色"; ObjectID = "gYe-NM-DpQ"; */
+"gYe-NM-DpQ.headerTitle" = "Bounding Box Color";
+"gYe-NM-DpQ.footerTitle" = "Choose the default box color. Custom label colors take priority.";
+
+/* Class = "UISegmentedControl"; ObjectID = "F9A-g0-eQk"; */
+"F9A-g0-eQk.segmentTitles[0]" = "Average Color";
+"F9A-g0-eQk.segmentTitles[1]" = "Random";
+
+/* Class = "UITableViewSection"; headerTitle = "物体ラベル文字サイズ"; ObjectID = "AZq-dU-g75"; */
+"AZq-dU-g75.headerTitle" = "Label Font Size";
+"AZq-dU-g75.footerTitle" = "10–50 pt";
+
+/* Class = "UITableViewSection"; headerTitle = "検出信頼度スコアの表示"; ObjectID = "GAA-h2-Xil"; */
+"GAA-h2-Xil.headerTitle" = "Show Confidence Score";
+"GAA-h2-Xil.footerTitle" = "Display the confidence score next to each label.";
+
+/* Class = "UISegmentedControl"; ObjectID = "iJ6-ov-5cf"; */
+"iJ6-ov-5cf.segmentTitles[0]" = "Show";
+"iJ6-ov-5cf.segmentTitles[1]" = "Hide";
+
+/* Class = "UITableViewSection"; headerTitle = "レイヤー表示時の設定・結果ビューの透明度"; ObjectID = "vdn-eN-C5y"; */
+"vdn-eN-C5y.headerTitle" = "Floating Panel Opacity";
+"vdn-eN-C5y.footerTitle" = "0.3 (translucent) to 1.0 (opaque)";
+
+/* Class = "UITableViewSection"; headerTitle = "カウント判定ライン"; ObjectID = "Ecr-2U-3KE"; */
+"Ecr-2U-3KE.headerTitle" = "Counting Line Mode";
+"Ecr-2U-3KE.footerTitle" = "Choose how the counting line is positioned.";
+
+/* Class = "UISegmentedControl"; ObjectID = "aMh-N9-bCR"; */
+"aMh-N9-bCR.segmentTitles[0]" = "Auto (Flow)";
+"aMh-N9-bCR.segmentTitles[1]" = "Manual";
+
+/* Class = "UITableViewSection"; headerTitle = "カウント判定ラインの表示"; ObjectID = "Bqa-9o-oId"; */
+"Bqa-9o-oId.headerTitle" = "Show Counting Line";
+"Bqa-9o-oId.footerTitle" = "Display the line used to count passing objects.";
+
+/* Class = "UISegmentedControl"; ObjectID = "Pa1-4z-WCf"; */
+"Pa1-4z-WCf.segmentTitles[0]" = "Show";
+"Pa1-4z-WCf.segmentTitles[1]" = "Hide";
+
+/* Class = "UITableViewSection"; headerTitle = "カウント時のフィードバック"; ObjectID = "cXA-MA-H5n"; */
+"cXA-MA-H5n.headerTitle" = "Counting Feedback";
+"cXA-MA-H5n.footerTitle" = "Notify with sound and haptics when counted.";
+
+/* Class = "UISegmentedControl"; ObjectID = "ZnI-1o-kZn"; */
+"ZnI-1o-kZn.segmentTitles[0]" = "On";
+"ZnI-1o-kZn.segmentTitles[1]" = "Off";
+
+/* Class = "UITableViewSection"; headerTitle = "合計の表示"; ObjectID = "f5b-GQ-LT2"; */
+"f5b-GQ-LT2.headerTitle" = "Show Total Count";
+"f5b-GQ-LT2.footerTitle" = "Show the total count in the results panel.";
+
+/* Class = "UISegmentedControl"; ObjectID = "XGs-eK-uE0"; */
+"XGs-eK-uE0.segmentTitles[0]" = "Show";
+"XGs-eK-uE0.segmentTitles[1]" = "Hide";
+
+/* Class = "UITableViewSection"; headerTitle = "カウント結果のラベル表示"; ObjectID = "XiL-An-xHW"; */
+"XiL-An-xHW.headerTitle" = "Result Labels";
+
+/* Class = "UISegmentedControl"; ObjectID = "4dl-cd-XJU"; */
+"4dl-cd-XJU.segmentTitles[0]" = "All Labels";
+"4dl-cd-XJU.segmentTitles[1]" = "Detected Only";
+
+/* Class = "UITableViewSection"; headerTitle = "Version"; ObjectID = "kQu-NE-SLD"; */
+"kQu-NE-SLD.headerTitle" = "Version";
+"kQu-NE-SLD.footerTitle" = "Current version of this app.";

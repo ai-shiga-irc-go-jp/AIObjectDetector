@@ -1,0 +1,10 @@
+/*
+  InfoPlist.strings
+  AIObjectDetector (ja)
+
+  Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture
+*/
+
+"CFBundleDisplayName" = "AI物体検出カウンター";
+"NSCameraUsageDescription" = "リアルタイム物体検出・カウントおよびラベル用アイコンの撮影のためにカメラを使用します（撮影データは端末内のみで処理され、外部送信されません）。";
+"NSPhotoLibraryUsageDescription" = "物体検出・カウント対象の画像・動画やラベル用アイコンを選択するために写真ライブラリを使用します（データは端末内のみで処理され、外部送信されません）。";

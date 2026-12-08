@@ -1,0 +1,10 @@
+/*
+  InfoPlist.strings
+  AIObjectDetector (en)
+
+  Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture
+*/
+
+"CFBundleDisplayName" = "AI Object Detection Counter";
+"NSCameraUsageDescription" = "The camera is used for real-time object detection and counting, and for taking photos for label icons. All captured data is processed on-device only and never sent externally.";
+"NSPhotoLibraryUsageDescription" = "The photo library is used to select images or videos for object detection and counting, and to choose label icons. All data is processed on-device only and never sent externally.";

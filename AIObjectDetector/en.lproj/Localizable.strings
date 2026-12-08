@@ -1,0 +1,105 @@
+/*
+  Localizable.strings
+  AIObjectDetector (en)
+
+  Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture
+*/
+
+/* Common */
+"common.ok" = "OK";
+"common.cancel" = "Cancel";
+"common.save" = "Save";
+"common.delete" = "Delete";
+"common.clear" = "Clear";
+"common.close" = "Close";
+"common.add" = "Add";
+"common.reset" = "Reset";
+"common.confirm" = "OK";
+"common.error" = "Error";
+"common.unknown" = "Unknown";
+"common.unselected" = "Not Selected";
+
+/* Default Models & Labels */
+"model.default.yolo26n" = "COCO Object Detection Model";
+"model.default.strawberry" = "Strawberry Counting Model";
+"model.default.nut" = "Nut Orientation Counting Model";
+"label.total" = "Total";
+"label.main_icon" = "Main Icon (Total)";
+
+/* Main Screen & History */
+"main.history.empty" = "No History";
+"main.history.loading" = "Loading history...";
+"main.history.delete.select_error" = "Please select history items to delete.";
+"main.history.delete.title" = "Delete History";
+"main.history.delete.confirm_multiple" = "Delete %d selected history item(s)?\nThis action cannot be undone.";
+"main.history.export.select_error" = "Please select history items to export.";
+"main.button.video_count" = "Video File Count";
+"main.button.video_count_running" = "Video File Count (Counting)";
+"main.button.video_count_completed" = "Video File Count (Completed)";
+"log_detail.delete.message" = "Are you sure you want to delete this record?";
+
+/* CSV Export */
+"csv.header.date" = "Date";
+"csv.header.title" = "Title";
+"csv.header.total" = "Total";
+"csv.filename.fallback" = "History";
+"csv.filename.multiple_format" = "%@_and_others.csv";
+
+/* Analysis Screen & Loading */
+"analysis.loading.model" = "Preparing AI model...";
+"analysis.save.title" = "Save Count Record";
+"analysis.save.message" = "Enter a title";
+"analysis.save.placeholder" = "Title";
+"analysis.clear.message" = "Reset all counts to zero?";
+"analysis.clear.action" = "Clear";
+"analysis.default_title.camera" = "Real-Time Count Record";
+"analysis.default_title.image_fallback" = "Image";
+"analysis.default_title.file_format" = "Count Record - %@";
+"analysis.default_title.video_fallback" = "Video Count Record";
+"loading.preparing_video" = "Preparing video...";
+"loading.loading_image" = "Loading image...";
+
+/* Settings & Support */
+"settings.reset.title" = "Reset Settings";
+"settings.reset.message" = "Reset all settings to their default values?";
+"settings.support.header" = "Support & Information";
+"settings.support.manual" = "User Manual";
+"settings.support.privacy_policy" = "Privacy Policy";
+
+/* Model Sync & Model Management */
+"model_sync.added_header" = "[Added Models]";
+"model_sync.removed_header" = "[Removed Models]";
+"model_sync.alert.title" = "Model List Updated";
+"model_list.title" = "Manage AI Models";
+"model_list.rename.title" = "Rename";
+"model_list.delete.title" = "Confirm Deletion";
+"model_list.delete.message" = "Delete this model and its associated history data?";
+"model_list.menu.label_management" = "Manage Labels";
+"model_list.importing" = "Importing model...";
+"model_list.add.title" = "Add Model";
+"model_list.add.message" = "Enter a display name for this model.";
+
+/* Label Management */
+"label_mgmt.title_format" = "Labels: %@";
+"label_mgmt.loading" = "Loading labels...";
+"label_mgmt.sort.label" = "Sort:";
+"label_mgmt.sort.default" = "Default";
+"label_mgmt.sort.icon" = "Icon";
+"label_mgmt.sort.color" = "Color";
+"label_mgmt.sort.sound" = "Sound";
+"label_mgmt.color_well.title_format" = "Box Color for %@";
+"label_mgmt.color_clear.title" = "Clear Box Color";
+"label_mgmt.color_clear.message_format" = "Remove the custom box color for \"%@\"?";
+"label_mgmt.icon_sheet.title_format" = "Icon for %@";
+"label_mgmt.icon_sheet.message" = "Choose an icon source";
+"label_mgmt.icon_sheet.system" = "Choose System Icon";
+"label_mgmt.icon_sheet.in_app" = "Choose Built-in Image";
+"label_mgmt.icon_sheet.camera" = "Take Photo";
+"label_mgmt.icon_sheet.photo_library" = "Choose from Photos";
+"label_mgmt.icon_sheet.files" = "Choose from Files";
+"label_mgmt.icon_sheet.remove" = "Remove Icon";
+"label_mgmt.camera_unavailable" = "Camera is not available.";
+"label_mgmt.symbol_picker.title" = "Search Icons";
+"label_mgmt.symbol_picker.placeholder" = "Search symbols (e.g. car, star)";
+"label_mgmt.in_app_picker.title" = "Built-in Images";
+"label_mgmt.in_app_picker.load_failed_format" = "Failed to load: %@";

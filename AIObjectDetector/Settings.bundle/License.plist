@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>AI物体検出カウンター (AI Object Detection Counter)</string>
+			<key>FooterText</key>
+			<string>MIT License
+
+Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Note on Third-Party AI Models (外部AIモデル利用時のご注意)</string>
+			<key>FooterText</key>
+			<string>本ソースコード（および同梱の Create ML 製サンプルモデル）は MIT ライセンスで提供されます。外部から Ultralytics YOLO 等のモデルを独自に追加・同梱して再配布される場合は、各モデルのライセンス条件（GNU AGPL v3.0 等）に従ってください。
+
+This open-source repository (and its bundled Create ML sample model) is licensed under the MIT License. If you import or bundle third-party models such as Ultralytics YOLO for redistribution, please comply with the respective license terms (e.g., GNU AGPL v3.0).
+
+Official website: https://www.shiga-irc.go.jp/research_develop/outcome/iosaiapp/aiobjectdetector</string>
+		</dict>
+	</array>
+</dict>
+</plist>
