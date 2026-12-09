@@ -50,8 +50,8 @@
 本オープンソースリポジトリには、Create ML で学習したサンプルモデル **`strawberry-createml.mlmodel`**（いちごカウントモデル）を同梱しています。  
 App Store 配布版に同梱している Ultralytics YOLO 系モデル（`yolo26n`, `nut-r-yolo11n`）はライセンス分離のため本リポジトリには含めていません。独自モデル（`.mlmodel` / `.mlpackage`）はアプリ内の「AIモデルの管理」画面の `+` ボタンから追加できます。
 
-### 学習用サンプルデータセット
-独自モデルの構築検証用として、**いちご熟度別データセット**（協力：株式会社電農舎）および**ナット表裏データセット**を別リポジトリにて **CC BY 4.0** ライセンスで公開しています。Ultralytics YOLO・Apple Create ML 両形式でそのまま学習できる ZIP ファイルを [AIObjectDetector-Datasets（Releases）](https://github.com/ai-shiga-irc-go-jp/AIObjectDetector-Datasets/releases) からダウンロードできます。
+### 学習用サンプルデータセット・テスト素材
+独自モデルの構築検証用として、**いちご熟度別データセット**（協力：株式会社電農舎）および**ナット表裏データセット**を別リポジトリにて **CC BY 4.0** ライセンスで公開しています。Ultralytics YOLO・Apple Create ML 両形式でそのまま学習できる ZIP ファイルに加え、アプリの動作確認用テスト動画（MP4）・静止画（JPG）も [AIObjectDetector-Datasets（Releases）](https://github.com/ai-shiga-irc-go-jp/AIObjectDetector-Datasets/releases) からダウンロードできます。
 
 ---
 
@@ -80,8 +80,8 @@ App Store 配布版に同梱している Ultralytics YOLO 系モデル（`yolo26
 
 > **Note on Bundled Models**: This repository includes the Create ML sample model `strawberry-createml.mlmodel`. Ultralytics YOLO models bundled in the App Store binary are intentionally excluded from this MIT-licensed repository to preserve clean license separation.
 
-## Sample Datasets
-Sample object detection datasets (strawberry ripeness in collaboration with Dennosha Co., Ltd., and nut front/back) ready for both **Ultralytics YOLO** and **Apple Create ML** are available under **CC BY 4.0** at [AIObjectDetector-Datasets](https://github.com/ai-shiga-irc-go-jp/AIObjectDetector-Datasets) ([Download from Releases](https://github.com/ai-shiga-irc-go-jp/AIObjectDetector-Datasets/releases)).
+## Sample Datasets & Test Media
+Sample object detection datasets (strawberry ripeness in collaboration with Dennosha Co., Ltd., and nut front/back) ready for both **Ultralytics YOLO** and **Apple Create ML**, along with standalone test video/image files for trying the app immediately, are available under **CC BY 4.0** at [AIObjectDetector-Datasets](https://github.com/ai-shiga-irc-go-jp/AIObjectDetector-Datasets) ([Download from Releases](https://github.com/ai-shiga-irc-go-jp/AIObjectDetector-Datasets/releases)).
 
 ## License
 - **This repository (source code & Create ML sample model)**: [MIT License](./LICENSE) — `Copyright (c) 2026 Southern Industrial Research Center of Shiga Prefecture`
