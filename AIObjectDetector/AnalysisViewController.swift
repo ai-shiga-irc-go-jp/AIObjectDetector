@@ -201,6 +201,7 @@ class AnalysisViewController: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         isViewVisible = true
+        setInteractivePopGesturesEnabled(false)
         updateOrientation()
         // カメラモードなら
         if currentMode == .camera {
@@ -222,11 +223,13 @@ class AnalysisViewController: UIViewController {
     
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        setInteractivePopGesturesEnabled(false)
         checkAndStartVideoAnalysis()
     }
     
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        setInteractivePopGesturesEnabled(true)
         isViewVisible = false
         if currentMode == .camera {
             stopCaptureSession()
@@ -239,6 +242,15 @@ class AnalysisViewController: UIViewController {
         displayLink?.invalidate()
         displayLink = nil
         player?.pause()
+    }
+
+    /// 解析画面ではカウントラインやパネルのドラッグ操作と競合するため、
+    /// スワイプ／右ドラッグによる戻るジェスチャーを無効化する（他画面へ遷移時に復元）
+    private func setInteractivePopGesturesEnabled(_ isEnabled: Bool) {
+        navigationController?.interactivePopGestureRecognizer?.isEnabled = isEnabled
+        if #available(iOS 26.0, *) {
+            navigationController?.interactiveContentPopGestureRecognizer?.isEnabled = isEnabled
+        }
     }
     
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
