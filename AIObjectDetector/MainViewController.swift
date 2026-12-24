@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import AVFoundation
 import PhotosUI
 import UniformTypeIdentifiers
 
@@ -21,6 +22,7 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
     private var currentButtonsAxis: NSLayoutConstraint.Axis?
     private var landscapeModelMinWidthConstraint: NSLayoutConstraint?
     private var landscapeModelMaxWidthConstraint: NSLayoutConstraint?
+    private var pendingDocumentPickerIsMovie: Bool = false
         
     @IBOutlet weak var buttonsStackView: UIStackView!
     @IBOutlet weak var buttonsInnerStackView: UIStackView!
@@ -35,7 +37,7 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
     @IBOutlet weak var selectButton: UIButton!
     
     @IBAction func tapRealtimeButton(_ sender: Any) {
-        gotoRealtimeAnalysisView()
+        openRealtimeCameraPickerIfNeeded(sourceView: sender as? UIView)
     }
     
     @IBAction func tapMovieFileButton(_ sender: Any) {
@@ -275,6 +277,8 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
             Constants.showAllLabelsKey: Constants.defaultShowAllLabels,
             Constants.frameColorKey: Constants.defaultFrameColor,
             Constants.showConfidenceScoreKey: Constants.defaultShowConfidenceScore,
+            Constants.alertBorderKey: Constants.defaultAlertBorder,
+            Constants.edgeFrameCountKey: Constants.defaultEdgeFrameCount,
             Constants.selectedModelKey: ModelManager.shared.safeDefaultModelID
         ]
         UserDefaults.standard.register(defaults: defaultSettings)
@@ -381,16 +385,52 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
     
     // --- 以下、既存の遷移メソッド ---
-    func gotoRealtimeAnalysisView(){
+    func gotoRealtimeAnalysisView(cameraUniqueID: String? = nil) {
         let vc = getAnalysysViewController()
         vc.currentMode = .camera
+        vc.selectedCameraUniqueID = cameraUniqueID
         self.navigationController?.pushViewController(vc, animated: true)
     }
+
+    /// 前回使用したカメラが存在すればそのまま遷移し、不在・未記憶時のみ外部カメラ接続時に選択シートを表示する
+    private func openRealtimeCameraPickerIfNeeded(sourceView: UIView?) {
+        // 記憶しているカメラが現在も接続・利用可能なら選択シートを省いて即起動
+        if let savedCamera = LastSessionStore.resolveLastAvailableCamera() {
+            gotoRealtimeAnalysisView(cameraUniqueID: savedCamera.uniqueID)
+            return
+        }
+        
+        // 外部カメラ未接続なら従来どおりそのまま起動
+        guard CameraDiscoveryHelper.hasExternalCamera() else {
+            gotoRealtimeAnalysisView()
+            return
+        }
+        
+        let selectableDevices = CameraDiscoveryHelper.selectableCameras(includeFrontCamera: false)
+        
+        // 利用可能カメラが1台だけ（例：Mac mini + USBカメラ1台のみ）なら選択シートを省いて即起動
+        if selectableDevices.count <= 1 {
+            gotoRealtimeAnalysisView(cameraUniqueID: selectableDevices.first?.device.uniqueID)
+            return
+        }
+        
+        let options = selectableDevices.map { item in
+            IconSelectionOption(title: item.title) { [weak self] in
+                self?.gotoRealtimeAnalysisView(cameraUniqueID: item.device.uniqueID)
+            }
+        }
+        presentIconSelectionSheet(
+            title: NSLocalizedString("camera_picker.sheet.title", comment: ""),
+            symbolName: "video.fill",
+            options: options
+        )
+    }
     
-    func gotoVideoFileAnalysisView(with videoURL: URL) {
+    func gotoVideoFileAnalysisView(with videoURL: URL, restoredState: SavedVideoState? = nil) {
         let vc = getAnalysysViewController()
         vc.currentMode = .movieFile
         vc.videoURL = videoURL
+        vc.pendingVideoStateToRestore = restoredState
         self.ongoingAnalysisVC = vc
         
         vc.onMovieStateChanged = { [weak self] in
@@ -408,8 +448,8 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
     }
     
     func openMovieFilePicker(){
-        // カウント中または完了済みの解析画面があれば復帰
-        if let ongoingVC = self.ongoingAnalysisVC, (ongoingVC.isCountingVideo || ongoingVC.hasCompletedVideo) {
+        // カウント実行中の解析画面があれば復帰
+        if let ongoingVC = self.ongoingAnalysisVC, ongoingVC.isCountingVideo {
             self.debugLog("進行中の解析画面へ復帰")
             self.navigationController?.pushViewController(ongoingVC, animated: true)
             return
@@ -419,33 +459,103 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
             self.ongoingAnalysisVC = nil
         }
         
-        var config = PHPickerConfiguration()
-        config.filter = .videos
-        let picker = PHPickerViewController(configuration: config)
-        picker.delegate = self
-        present(picker, animated: true)
+        // 記憶している動画ファイルが存在すれば自動で開いて前回状態を復元
+        if let savedVideo = LastSessionStore.loadSavedVideo() {
+            gotoVideoFileAnalysisView(with: savedVideo.url, restoredState: savedVideo.state)
+            return
+        }
+        
+        presentMediaSourceActionSheet(
+            isMovie: true,
+            sourceView: movieFileButton,
+            onPhotoLibrary: { [weak self] in
+                guard let self = self else { return }
+                var config = PHPickerConfiguration()
+                config.selectionLimit = 1
+                config.filter = .videos
+                let picker = PHPickerViewController(configuration: config)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            },
+            onFiles: { [weak self] in
+                guard let self = self else { return }
+                self.pendingDocumentPickerIsMovie = true
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.movie], asCopy: true)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            }
+        )
     }
     
     func openStillImagePicker(){
-        var config = PHPickerConfiguration()
-        config.selectionLimit = 1
-        config.filter = .images // 静止画のみ選択可
+        // 記憶している静止画ファイルが存在すれば自動で開いて前回回転を復元
+        if let savedStill = LastSessionStore.loadSavedStillImage() {
+            gotoStillImageAnalysisView(
+                with: savedStill.image,
+                fileName: savedStill.state.originalFileName,
+                initialRotationSteps: savedStill.state.userRotationSteps
+            )
+            return
+        }
         
-        let picker = PHPickerViewController(configuration: config)
-        picker.delegate = self
-        present(picker, animated: true)
+        presentMediaSourceActionSheet(
+            isMovie: false,
+            sourceView: stillImageButton,
+            onPhotoLibrary: { [weak self] in
+                guard let self = self else { return }
+                var config = PHPickerConfiguration()
+                config.selectionLimit = 1
+                config.filter = .images // 静止画のみ選択可
+                let picker = PHPickerViewController(configuration: config)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            },
+            onFiles: { [weak self] in
+                guard let self = self else { return }
+                self.pendingDocumentPickerIsMovie = false
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.image], asCopy: true)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            }
+        )
     }
     
-    func gotoStillImageAnalysisView(with image: UIImage, fileName: String) {
+    func gotoStillImageAnalysisView(with image: UIImage, fileName: String, initialRotationSteps: Int = 0) {
         guard let vc = storyboard?.instantiateViewController(withIdentifier: "AnalysisViewController") as? AnalysisViewController else { return }
         
         vc.inputImage = image
         vc.currentMode = .stillImage
+        vc.initialStillRotationSteps = initialRotationSteps
         
         // ファイル名を渡す
         vc.imageFileName = fileName
         
         self.navigationController?.pushViewController(vc, animated: true)
+    }
+
+    private func openNewlyPickedVideo(_ tempURL: URL) {
+        let persistedURL = LastSessionStore.persistPickedVideo(from: tempURL) ?? tempURL
+        let currentModelID = UserDefaults.standard.string(forKey: Constants.selectedModelKey) ?? ModelManager.shared.safeDefaultModelID
+        let initialState = SavedVideoState(
+            fileName: persistedURL.lastPathComponent,
+            currentTime: 0,
+            userRotationSteps: 0,
+            countingDisplayModeRaw: AnalysisViewController.CountingDisplayMode.livePaused.rawValue,
+            objectCounter: [:],
+            objectLabels: [],
+            modelID: currentModelID,
+            hasCompletedVideo: false,
+            analysisEndDate: nil
+        )
+        LastSessionStore.saveVideoState(initialState)
+        gotoVideoFileAnalysisView(with: persistedURL, restoredState: nil)
+    }
+
+    private func openNewlyPickedStillImage(_ image: UIImage, fileName: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            LastSessionStore.persistPickedStillImage(image: image, originalFileName: fileName)
+        }
+        gotoStillImageAnalysisView(with: image, fileName: fileName, initialRotationSteps: 0)
     }
 
     func updateMovieButton() {
@@ -459,17 +569,9 @@ class MainViewController: UIViewController, UITableViewDataSource, UITableViewDe
         
         movieFileButton.configuration?.titleAlignment = .center
         
-        if let ongoingVC = ongoingAnalysisVC {
-            if ongoingVC.isCountingVideo {
-                movieFileButton.configuration?.attributedTitle = AttributedString(NSLocalizedString("main.button.video_count_running", comment: ""), attributes: container)
-                movieFileButton.tintColor = .systemPink
-            } else if ongoingVC.hasCompletedVideo {
-                movieFileButton.configuration?.attributedTitle = AttributedString(NSLocalizedString("main.button.video_count_completed", comment: ""), attributes: container)
-                movieFileButton.tintColor = .systemPink
-            } else {
-                movieFileButton.configuration?.attributedTitle = AttributedString(NSLocalizedString("main.button.video_count", comment: ""), attributes: container)
-                movieFileButton.tintColor = .systemBlue
-            }
+        if let ongoingVC = ongoingAnalysisVC, ongoingVC.isCountingVideo {
+            movieFileButton.configuration?.attributedTitle = AttributedString(NSLocalizedString("main.button.video_count_running", comment: ""), attributes: container)
+            movieFileButton.tintColor = .systemPink
         } else {
             movieFileButton.configuration?.attributedTitle = AttributedString(NSLocalizedString("main.button.video_count", comment: ""), attributes: container)
             movieFileButton.tintColor = .systemBlue
@@ -546,9 +648,22 @@ extension MainViewController: PHPickerViewControllerDelegate {
         
         // 共通拡張メソッドでメディアを抽出して遷移
         self.processPickedMedia(provider: provider) { [weak self] videoURL in
-            self?.gotoVideoFileAnalysisView(with: videoURL)
+            self?.openNewlyPickedVideo(videoURL)
         } onImageLoaded: { [weak self] image, fileName in
-            self?.gotoStillImageAnalysisView(with: image, fileName: fileName)
+            self?.openNewlyPickedStillImage(image, fileName: fileName)
+        }
+    }
+}
+
+// MARK: - UIDocumentPickerDelegate (ファイル・iCloud Drive・Google Drive等からの選択)
+extension MainViewController: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let isMovie = self.pendingDocumentPickerIsMovie
+        self.processPickedDocument(url: url, isMovie: isMovie) { [weak self] videoURL in
+            self?.openNewlyPickedVideo(videoURL)
+        } onImageLoaded: { [weak self] image, fileName in
+            self?.openNewlyPickedStillImage(image, fileName: fileName)
         }
     }
 }

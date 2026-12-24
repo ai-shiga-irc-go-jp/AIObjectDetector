@@ -80,6 +80,10 @@ class MultipleObjectTrackingCounter: DebugLoggable {
     var lineMode: Int = 0 // 0: 自動(オプティカルフロー), 1: 手動(マニュアル)
     var manualP1: CGPoint = CGPoint(x: 0.1, y: 0.5) // 線の始点（画面に対する割合 0.0~1.0）
     var manualP2: CGPoint = CGPoint(x: 0.9, y: 0.5) // 線の終点
+
+    // ライブカウント用の前回カウント・ブザークールダウン管理
+    private var lastLiveCounts: [String: Int] = [:]
+    private var lastLiveBuzzerTimes: [String: TimeInterval] = [:]
     
     class ObjectTracker {
         var id: UUID = UUID()
@@ -539,6 +543,156 @@ class MultipleObjectTrackingCounter: DebugLoggable {
         syncLock.lock()
         defer { syncLock.unlock() }
         self.countStop = true
+    }
+
+    /// フレームカウントを行わずに累積カウントを即時停止（一時停止）する
+    func pauseCount() {
+        syncLock.lock()
+        defer { syncLock.unlock() }
+        self.countStart = false
+        self.countStop = false
+        self.counting = false
+    }
+
+    /// 動画カウントが末尾まで完了した時に、現在画面内の未カウント分を確定して累積カウントを終了する
+    func finalizeCountImmediately() {
+        syncLock.lock()
+        defer { syncLock.unlock() }
+        let wasActive = self.counting || self.countStart || self.countStop
+        self.countStart = false
+        self.countStop = false
+        self.counting = false
+        if wasActive {
+            self.countFramingObjects(isConfirmed: true)
+        }
+    }
+
+    /// 累積状態を解除し、ライブカウントモード用にカウント履歴と前回値をリセットする
+    func resetToLiveCount() {
+        syncLock.lock()
+        defer { syncLock.unlock() }
+        self.countStart = false
+        self.countStop = false
+        self.counting = false
+        self._objectCounter.removeAll()
+        self.lastLiveCounts.removeAll()
+        self.lastLiveBuzzerTimes.removeAll()
+        for tracker in _trackedObjects {
+            tracker.isCounted = false
+            tracker.flashCount = 0
+        }
+        self.delegate?.countChanged()
+    }
+
+    /// 前回セッションで保存したカウント結果を復元する
+    func restoreSavedCounts(objectCounter: [String: Int], objectLabels: [String]) {
+        syncLock.lock()
+        defer { syncLock.unlock() }
+        self.countStart = false
+        self.countStop = false
+        self.counting = false
+        self._objectCounter = objectCounter
+        self.lastLiveCounts = objectCounter
+        self.lastLiveBuzzerTimes.removeAll()
+        if self._objectLabels.isEmpty && !objectLabels.isEmpty {
+            self._objectLabels = objectLabels
+        }
+        self.delegate?.countChanged()
+    }
+
+    /// ライブカウント用：現在フレームで検出中（lostCount == 0）のオブジェクト数で _objectCounter を更新する。
+    /// triggerBuzzer == true のとき、カウント数が増加したラベルに設定されたブザー音を鳴らす（警告音優先・クールダウン付き）。
+    func syncLiveCountsFromCurrentFrame(triggerBuzzer: Bool) {
+        syncLock.lock()
+        var newCounts: [String: Int] = [:]
+        for tracker in _trackedObjects {
+            if tracker.lostCount == 0 {
+                newCounts[tracker.lastLabel, default: 0] += 1
+                tracker.isCounted = true
+            } else {
+                tracker.isCounted = false
+            }
+        }
+        
+        var increasedLabels: [String] = []
+        for (label, count) in newCounts {
+            let prev = lastLiveCounts[label] ?? 0
+            if count > prev {
+                increasedLabels.append(label)
+            }
+        }
+        
+        self._objectCounter = newCounts
+        self.lastLiveCounts = newCounts
+        let shouldHaptic = self.countFeedback
+        syncLock.unlock()
+        
+        if triggerBuzzer && !increasedLabels.isEmpty {
+            let now = CACurrentMediaTime()
+            var warningLabel: String?
+            var correctLabel: String?
+            
+            for label in increasedLabels {
+                let state = buzzerState(for: label)
+                guard state == 1 || state == 2 else { continue }
+                syncLock.lock()
+                let lastTime = lastLiveBuzzerTimes[label] ?? 0
+                syncLock.unlock()
+                guard now - lastTime >= Constants.liveBuzzerCooldown else { continue }
+                
+                if state == 2 {
+                    warningLabel = label
+                    break
+                } else if state == 1 && correctLabel == nil {
+                    correctLabel = label
+                }
+            }
+            
+            if let target = warningLabel {
+                syncLock.lock()
+                lastLiveBuzzerTimes[target] = now
+                syncLock.unlock()
+                SoundManager.shared.playSound(name: Constants.incorrectSoundName)
+                if shouldHaptic {
+                    DispatchQueue.main.async {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                }
+            } else if let target = correctLabel {
+                syncLock.lock()
+                lastLiveBuzzerTimes[target] = now
+                syncLock.unlock()
+                SoundManager.shared.playSound(name: Constants.correctSoundName)
+                if shouldHaptic {
+                    DispatchQueue.main.async {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                }
+            }
+        }
+        
+        self.delegate?.countChanged()
+    }
+
+    /// 現在フレーム内に「警告音（赤・ピンクスピーカー: state == 2）」設定のラベルが存在するか判定
+    func hasWarningObjectInCurrentFrame() -> Bool {
+        syncLock.lock()
+        let activeLabels = Set(_trackedObjects.filter { $0.lostCount == 0 }.map { $0.lastLabel })
+        syncLock.unlock()
+        
+        for label in activeLabels {
+            if buzzerState(for: label) == 2 {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func buzzerState(for label: String) -> Int {
+        let currentModelID = UserDefaults.standard.string(forKey: Constants.selectedModelKey) ?? ModelManager.shared.safeDefaultModelID
+        let safeLabel = label.replacingOccurrences(of: "/", with: "_")
+        let buzzerKey = "BuzzerState_\(currentModelID)_\(safeLabel)"
+        return UserDefaults.standard.integer(forKey: buzzerKey)
     }
     
     func resetCount(){

@@ -35,7 +35,6 @@
 "main.history.export.select_error" = "出力する履歴を選択してください。";
 "main.button.video_count" = "動画ファイルカウント";
 "main.button.video_count_running" = "動画ファイルカウント（カウント中）";
-"main.button.video_count_completed" = "動画ファイルカウント（カウント完了）";
 "log_detail.delete.message" = "この記録を削除してもよろしいですか？";
 
 /* CSV Export */
@@ -47,17 +46,42 @@
 
 /* Analysis Screen & Loading */
 "analysis.loading.model" = "AIモデルを準備中...";
+"analysis.button.rotate" = "画面を90度回転";
+"analysis.button.switch_camera" = "カメラを切り替え";
+"analysis.button.live_count" = "ライブカウント";
+"analysis.live_count_return.title" = "ライブカウント";
+"analysis.live_count_return.message" = "カウントをリセットしてライブカウントを開始しますか？";
+"analysis.live_count_return.action" = "リセットして開始";
 "analysis.save.title" = "カウント記録の保存";
 "analysis.save.message" = "タイトルを入力";
 "analysis.save.placeholder" = "タイトル";
-"analysis.clear.message" = "カウントをゼロにクリアしますか？";
-"analysis.clear.action" = "クリアする";
+"analysis.clear.message" = "カウントをゼロにリセットしますか？";
+"analysis.clear.action" = "リセットする";
+"analysis.clear.video_message" = "リセット方法を選択してください";
+"analysis.clear.reset_and_rewind" = "リセットして先頭へ戻す";
+"analysis.clear.reset_only" = "カウントのみリセット";
+"analysis.restart_from_start.title" = "連続カウント";
+"analysis.restart_from_start.message_with_count" = "カウントをリセットして、動画の先頭から連続カウントを開始しますか？";
+"analysis.restart_from_start.message_empty" = "動画の先頭から連続カウントを開始しますか？";
+"analysis.restart_from_start.action" = "最初からカウント";
 "analysis.default_title.camera" = "リアルタイムカウント記録";
 "analysis.default_title.image_fallback" = "画像";
 "analysis.default_title.file_format" = "%@のカウント記録";
 "analysis.default_title.video_fallback" = "動画カウント記録";
 "loading.preparing_video" = "動画を準備中...";
 "loading.loading_image" = "画像を読み込み中...";
+"media_picker.sheet.video_title" = "動画を選択";
+"media_picker.sheet.image_title" = "静止画を選択";
+"media_picker.sheet.photo_library" = "写真ライブラリ";
+"media_picker.sheet.files" = "ファイル";
+"media_picker.error.load_failed" = "ファイルの読み込みに失敗しました。対応している形式かご確認ください。";
+"camera_picker.sheet.title" = "カメラを選択";
+"camera_picker.builtin_back" = "内蔵カメラ（背面）";
+"camera_picker.builtin_front" = "内蔵カメラ（前面）";
+"camera_picker.external_format" = "外部カメラ: %@";
+"camera.external_disconnected.title" = "外部カメラが切断されました";
+"camera.external_disconnected.fallback_message" = "内蔵カメラへ切り替えました。";
+"camera.external_disconnected.no_fallback_message" = "利用可能なカメラが見つかりません。";
 
 /* Settings & Support */
 "settings.reset.title" = "設定のリセット";

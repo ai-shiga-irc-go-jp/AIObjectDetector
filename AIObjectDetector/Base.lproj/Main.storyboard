@@ -737,6 +737,46 @@
                                     </tableViewCell>
                                 </cells>
                             </tableViewSection>
+                            <tableViewSection headerTitle="開始・終了時の画面内カウント" footerTitle="連続カウントの開始時と終了時に、画面内の物体も自動でカウントします" id="eFc-10-Sec">
+                                <cells>
+                                    <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" id="eFc-20-Cel">
+                                        <rect key="frame" x="0.0" y="1214.0000069936111" width="350" height="41"/>
+                                        <autoresizingMask key="autoresizingMask"/>
+                                        <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="eFc-20-Cel" id="eFc-30-Cnt">
+                                            <rect key="frame" x="0.0" y="0.0" width="350" height="41"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <subviews>
+                                                <stackView opaque="NO" contentMode="scaleToFill" ambiguous="YES" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="eFc-40-Stk">
+                                                    <rect key="frame" x="16" y="0.0" width="318" height="41"/>
+                                                    <subviews>
+                                                        <segmentedControl opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="200" horizontalCompressionResistancePriority="700" ambiguous="YES" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="eFc-50-Seg">
+                                                            <rect key="frame" x="0.0" y="0.0" width="318" height="42"/>
+                                                            <constraints>
+                                                                <constraint firstAttribute="height" constant="40" id="eFc-60-Hgt"/>
+                                                            </constraints>
+                                                            <segments>
+                                                                <segment title="する"/>
+                                                                <segment title="しない"/>
+                                                            </segments>
+                                                            <color key="selectedSegmentTintColor" systemColor="tintColor"/>
+                                                            <connections>
+                                                                <action selector="edgeFrameCountSegmentedControlValueChanged:" destination="N2U-e2-Um5" eventType="valueChanged" id="eFc-70-Act"/>
+                                                            </connections>
+                                                        </segmentedControl>
+                                                    </subviews>
+                                                </stackView>
+                                            </subviews>
+                                            <constraints>
+                                                <constraint firstItem="eFc-40-Stk" firstAttribute="bottom" secondItem="eFc-30-Cnt" secondAttribute="bottom" id="eFc-61-Bot"/>
+                                                <constraint firstItem="eFc-40-Stk" firstAttribute="top" secondItem="eFc-30-Cnt" secondAttribute="top" id="eFc-62-Top"/>
+                                                <constraint firstItem="eFc-40-Stk" firstAttribute="trailing" secondItem="eFc-30-Cnt" secondAttribute="trailing" constant="-16" id="eFc-63-Trl"/>
+                                                <constraint firstItem="eFc-40-Stk" firstAttribute="leading" secondItem="eFc-30-Cnt" secondAttribute="leading" constant="16" id="eFc-64-Led"/>
+                                            </constraints>
+                                        </tableViewCellContentView>
+                                        <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                                    </tableViewCell>
+                                </cells>
+                            </tableViewSection>
                             <tableViewSection headerTitle="カウント時のフィードバック" footerTitle="音と振動でお知らせ" id="cXA-MA-H5n">
                                 <cells>
                                     <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" id="VWj-Zs-t69">
@@ -771,6 +811,46 @@
                                                 <constraint firstItem="9oK-7z-MoR" firstAttribute="top" secondItem="KDH-vy-0L3" secondAttribute="top" id="gvE-q8-xPA"/>
                                                 <constraint firstItem="9oK-7z-MoR" firstAttribute="trailing" secondItem="KDH-vy-0L3" secondAttribute="trailing" constant="-16" id="lFw-R5-mOG"/>
                                                 <constraint firstItem="9oK-7z-MoR" firstAttribute="leading" secondItem="KDH-vy-0L3" secondAttribute="leading" constant="16" id="vhr-3N-pSp"/>
+                                            </constraints>
+                                        </tableViewCellContentView>
+                                        <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+                                    </tableViewCell>
+                                </cells>
+                            </tableViewSection>
+                            <tableViewSection headerTitle="警告時の赤枠表示" footerTitle="警告音に設定したラベルを検出すると画面周囲を赤枠で強調します" id="aBr-10-Sec">
+                                <cells>
+                                    <tableViewCell clipsSubviews="YES" contentMode="scaleToFill" preservesSuperviewLayoutMargins="YES" selectionStyle="default" indentationWidth="10" id="aBr-20-Cel">
+                                        <rect key="frame" x="0.0" y="1333.6666742960606" width="350" height="41"/>
+                                        <autoresizingMask key="autoresizingMask"/>
+                                        <tableViewCellContentView key="contentView" opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="center" preservesSuperviewLayoutMargins="YES" insetsLayoutMarginsFromSafeArea="NO" tableViewCell="aBr-20-Cel" id="aBr-30-Cnt">
+                                            <rect key="frame" x="0.0" y="0.0" width="350" height="41"/>
+                                            <autoresizingMask key="autoresizingMask"/>
+                                            <subviews>
+                                                <stackView opaque="NO" contentMode="scaleToFill" ambiguous="YES" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="aBr-40-Stk">
+                                                    <rect key="frame" x="16" y="0.0" width="318" height="41"/>
+                                                    <subviews>
+                                                        <segmentedControl opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="200" horizontalCompressionResistancePriority="700" ambiguous="YES" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="aBr-50-Seg">
+                                                            <rect key="frame" x="0.0" y="0.0" width="318" height="42"/>
+                                                            <constraints>
+                                                                <constraint firstAttribute="height" constant="40" id="aBr-60-Hgt"/>
+                                                            </constraints>
+                                                            <segments>
+                                                                <segment title="する"/>
+                                                                <segment title="しない"/>
+                                                            </segments>
+                                                            <color key="selectedSegmentTintColor" systemColor="tintColor"/>
+                                                            <connections>
+                                                                <action selector="alertBorderSegmentedControlValueChanged:" destination="N2U-e2-Um5" eventType="valueChanged" id="aBr-70-Act"/>
+                                                            </connections>
+                                                        </segmentedControl>
+                                                    </subviews>
+                                                </stackView>
+                                            </subviews>
+                                            <constraints>
+                                                <constraint firstItem="aBr-40-Stk" firstAttribute="bottom" secondItem="aBr-30-Cnt" secondAttribute="bottom" id="aBr-61-Bot"/>
+                                                <constraint firstItem="aBr-40-Stk" firstAttribute="top" secondItem="aBr-30-Cnt" secondAttribute="top" id="aBr-62-Top"/>
+                                                <constraint firstItem="aBr-40-Stk" firstAttribute="trailing" secondItem="aBr-30-Cnt" secondAttribute="trailing" constant="-16" id="aBr-63-Trl"/>
+                                                <constraint firstItem="aBr-40-Stk" firstAttribute="leading" secondItem="aBr-30-Cnt" secondAttribute="leading" constant="16" id="aBr-64-Led"/>
                                             </constraints>
                                         </tableViewCellContentView>
                                         <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
@@ -941,9 +1021,11 @@
                     </tableView>
                     <navigationItem key="navigationItem" title="設定" id="2aw-do-ALY"/>
                     <connections>
+                        <outlet property="alertBorderSegmentedControl" destination="aBr-50-Seg" id="aBr-80-Out"/>
                         <outlet property="countingLineSegmentedControl" destination="aMh-N9-bCR" id="55y-bG-blR"/>
                         <outlet property="detectThresholdSlider" destination="7Bo-kg-5z2" id="Vet-7A-oYE"/>
                         <outlet property="detectThresholdTextField" destination="Kyy-hL-CjZ" id="irF-Ph-a7Y"/>
+                        <outlet property="edgeFrameCountSegmentedControl" destination="eFc-50-Seg" id="eFc-80-Out"/>
                         <outlet property="feedbackSegmentedControl" destination="ZnI-1o-kZn" id="JR7-zw-vKk"/>
                         <outlet property="frameColorSegmentedControl" destination="F9A-g0-eQk" id="NvQ-jv-vDk"/>
                         <outlet property="frameIntervalSlider" destination="dI1-hm-hrf" id="3dY-pt-tCA"/>
@@ -1270,7 +1352,7 @@
                                                     <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="dqg-h0-Vd7">
                                                         <rect key="frame" x="8" y="3" width="72" height="34.333333333333336"/>
                                                         <state key="normal" title="Button"/>
-                                                        <buttonConfiguration key="configuration" style="plain" title="クリア"/>
+                                                        <buttonConfiguration key="configuration" style="plain" title="リセット"/>
                                                         <connections>
                                                             <action selector="tapCountResetButton:" destination="BYZ-38-t0r" eventType="touchUpInside" id="dvL-Lf-WJ8"/>
                                                         </connections>

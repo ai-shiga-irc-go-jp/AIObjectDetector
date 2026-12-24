@@ -28,6 +28,14 @@ enum Constants {
     static let selectedModelKey = "pref_selectedModel"    //使用中のモデルファイル名
     static let frameColorKey = "frameColor_preference"  //物体枠の色
     static let showConfidenceScoreKey = "ShowConfidenceScore"  //検出信頼度スコアの表示
+    static let cameraRotationKeyPrefix = "pref_cameraRotation_"  //カメラ入力ごとの回転角度(0..3)
+    static let alertBorderKey = "pref_alertBorder"  //警告ラベル検出時の画面赤枠表示
+    static let edgeFrameCountKey = "pref_edgeFrameCount"  //連続カウント開始・終了時の画面内カウント
+    static let panelResultsVisibleKeyPrefix = "pref_panelResultsVisible_"        //モード別の結果パネル表示状態
+    static let panelPreferenceVisibleKeyPrefix = "pref_panelPreferenceVisible_"  //モード別の設定パネル表示状態
+    static let lastCameraInfoKey = "last_session_camera_info"        //最後に選択したカメラ情報
+    static let lastVideoStateKey = "last_session_video_state"        //最後に選択した動画ファイル・再生位置・カウント状態
+    static let lastStillImageStateKey = "last_session_still_state"   //最後に選択した静止画ファイル・回転状態
 
     // --- デフォルト設定値 ---
     static let defaultAccuracy: Float = 0.1
@@ -40,9 +48,12 @@ enum Constants {
     static let defaultShowCountingLine: Bool = true
     static let defaultTransparency: Float = 0.7 // 0.3(透明) 〜 1.0(不透明) の間で設定
     static let defaultFeedback: Bool = true
-    static let defaultShowAllLabels: Bool = false
+    static let defaultShowAllLabels: Bool = true
     static let defaultFrameColor: Int = 1 // 0=平均色、1=ランダム
     static let defaultShowConfidenceScore = false // デフォルトは「表示しない」
+    static let defaultAlertBorder: Bool = true // デフォルトは「する」
+    static let defaultEdgeFrameCount: Bool = true // デフォルトは「する」
+    static let liveBuzzerCooldown: TimeInterval = 0.5 // ライブカウント時のチャタリング防止間隔（秒）
     // 結果表示の定数（内部キーは言語切替時のデータ互換性維持のため固定）
     static let totalLabelString = "合計"
     static let totalImageFileString = "total"

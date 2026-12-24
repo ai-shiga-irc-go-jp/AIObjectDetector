@@ -36,8 +36,8 @@
 /* Class = "UIButton"; configuration.title = "保存"; ObjectID = "T4u-Qp-zHB"; */
 "T4u-Qp-zHB.configuration.title" = "Save";
 
-/* Class = "UIButton"; configuration.title = "クリア"; ObjectID = "dqg-h0-Vd7"; */
-"dqg-h0-Vd7.configuration.title" = "Clear";
+/* Class = "UIButton"; configuration.title = "リセット"; ObjectID = "dqg-h0-Vd7"; */
+"dqg-h0-Vd7.configuration.title" = "Reset";
 
 /* Class = "UITableViewSection"; headerTitle = "モデルファイル選択と管理"; ObjectID = "hFB-ZW-wRE"; */
 "hFB-ZW-wRE.headerTitle" = "AI Model Selection & Management";
@@ -99,6 +99,14 @@
 "Pa1-4z-WCf.segmentTitles[0]" = "Show";
 "Pa1-4z-WCf.segmentTitles[1]" = "Hide";
 
+/* Class = "UITableViewSection"; headerTitle = "開始・終了時の画面内カウント"; ObjectID = "eFc-10-Sec"; */
+"eFc-10-Sec.headerTitle" = "Count Frame at Start & End";
+"eFc-10-Sec.footerTitle" = "Automatically count objects in frame when continuous counting starts and ends.";
+
+/* Class = "UISegmentedControl"; ObjectID = "eFc-50-Seg"; */
+"eFc-50-Seg.segmentTitles[0]" = "On";
+"eFc-50-Seg.segmentTitles[1]" = "Off";
+
 /* Class = "UITableViewSection"; headerTitle = "カウント時のフィードバック"; ObjectID = "cXA-MA-H5n"; */
 "cXA-MA-H5n.headerTitle" = "Counting Feedback";
 "cXA-MA-H5n.footerTitle" = "Notify with sound and haptics when counted.";
@@ -106,6 +114,14 @@
 /* Class = "UISegmentedControl"; ObjectID = "ZnI-1o-kZn"; */
 "ZnI-1o-kZn.segmentTitles[0]" = "On";
 "ZnI-1o-kZn.segmentTitles[1]" = "Off";
+
+/* Class = "UITableViewSection"; headerTitle = "警告時の赤枠表示"; ObjectID = "aBr-10-Sec"; */
+"aBr-10-Sec.headerTitle" = "Red Border Alert";
+"aBr-10-Sec.footerTitle" = "Highlight the screen border in red when a warning-sound label is detected.";
+
+/* Class = "UISegmentedControl"; ObjectID = "aBr-50-Seg"; */
+"aBr-50-Seg.segmentTitles[0]" = "On";
+"aBr-50-Seg.segmentTitles[1]" = "Off";
 
 /* Class = "UITableViewSection"; headerTitle = "合計の表示"; ObjectID = "f5b-GQ-LT2"; */
 "f5b-GQ-LT2.headerTitle" = "Show Total Count";

@@ -116,15 +116,102 @@ class ModelListViewController: UITableViewController {
         // 構成をセルへ適用
         cell.contentConfiguration = content
         
-        // 3. 選択状態のチェックマーク
+        // 3. 選択状態のチェックマーク ＋ メニューボタン（Mac／タップ操作対応）
         let currentModelID = UserDefaults.standard.string(forKey: Constants.selectedModelKey) ?? ModelManager.shared.safeDefaultModelID
-        if modelInfo.id == currentModelID {
-            cell.accessoryType = .checkmark
-        } else {
-            cell.accessoryType = .none
-        }
+        let isSelectedModel = (modelInfo.id == currentModelID)
+        cell.accessoryType = .none
+        cell.accessoryView = makeAccessoryView(for: modelInfo, isSelected: isSelectedModel)
         
         return cell
+    }
+
+    /// セル右端のアクセサリビュー（チェックマーク ＋ 「…」メニューボタン）を生成
+    private func makeAccessoryView(for modelInfo: AIModelInfo, isSelected: Bool) -> UIView {
+        let container = UIStackView()
+        container.axis = .horizontal
+        container.alignment = .center
+        container.spacing = 6
+        
+        // チェックマーク（未選択時も幅を確保して「…」ボタンの縦位置を揃える）
+        let checkConfig = UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)
+        let checkImageView = UIImageView(image: UIImage(systemName: "checkmark", withConfiguration: checkConfig))
+        checkImageView.tintColor = .systemBlue
+        checkImageView.contentMode = .center
+        checkImageView.alpha = isSelected ? 1.0 : 0.0
+        checkImageView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            checkImageView.widthAnchor.constraint(equalToConstant: 22),
+            checkImageView.heightAnchor.constraint(equalToConstant: 22)
+        ])
+        
+        // 「…」メニューボタン（1タップ／1クリックで開く）
+        let menuButton = UIButton(type: .system)
+        let menuConfig = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
+        menuButton.setImage(UIImage(systemName: "ellipsis.circle", withConfiguration: menuConfig), for: .normal)
+        menuButton.tintColor = .secondaryLabel
+        menuButton.menu = makeModelMenu(for: modelInfo)
+        menuButton.showsMenuAsPrimaryAction = true
+        menuButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            menuButton.widthAnchor.constraint(equalToConstant: 36),
+            menuButton.heightAnchor.constraint(equalToConstant: 36)
+        ])
+        
+        container.addArrangedSubview(checkImageView)
+        container.addArrangedSubview(menuButton)
+        container.frame = CGRect(x: 0, y: 0, width: 64, height: 36)
+        return container
+    }
+
+    /// モデル行の操作メニュー（「…」ボタン専用：行の長押しはドラッグ並び替えに専念させる）
+    private func makeModelMenu(for modelInfo: AIModelInfo) -> UIMenu {
+        let modelID = modelInfo.id
+        var actions: [UIAction] = []
+        
+        // 1. ラベル管理アクション
+        let iconManageAction = UIAction(
+            title: NSLocalizedString("model_list.menu.label_management", comment: ""),
+            image: UIImage(systemName: "photo.on.rectangle")
+        ) { [weak self] _ in
+            guard let self = self,
+                  let latestModel = ModelManager.shared.models.first(where: { $0.id == modelID }) else { return }
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+            self.openIconManagement(for: latestModel)
+        }
+        actions.append(iconManageAction)
+        
+        // 2. 名前変更アクション
+        let renameAction = UIAction(
+            title: NSLocalizedString("model_list.rename.title", comment: ""),
+            image: UIImage(systemName: "pencil")
+        ) { [weak self] _ in
+            guard let self = self,
+                  let index = ModelManager.shared.models.firstIndex(where: { $0.id == modelID }) else { return }
+            let generator = UIImpactFeedbackGenerator(style: .medium)
+            generator.impactOccurred()
+            self.showRenameAlert(for: index)
+        }
+        if modelInfo.isLock {
+            renameAction.attributes = .disabled
+        }
+        actions.append(renameAction)
+        
+        // 3. 削除アクション（標準モデル以外：マウス操作でも削除できるようにメニュー内に配置）
+        if !modelInfo.isLock {
+            let deleteAction = UIAction(
+                title: NSLocalizedString("common.delete", comment: ""),
+                image: UIImage(systemName: "trash"),
+                attributes: .destructive
+            ) { [weak self] _ in
+                guard let self = self,
+                      let index = ModelManager.shared.models.firstIndex(where: { $0.id == modelID }) else { return }
+                self.confirmDeleteModel(at: IndexPath(row: index, section: 0), isFromSwipe: false)
+            }
+            actions.append(deleteAction)
+        }
+        
+        return UIMenu(title: modelInfo.localizedDisplayName, children: actions)
     }
     
     // MARK: - セル操作（タップ・長押し・スワイプ）
@@ -153,6 +240,7 @@ class ModelListViewController: UITableViewController {
             if let newName = alert.textFields?.first?.text {
                 ModelManager.shared.updateDisplayName(for: modelInfo.id, newName: newName)
                 self.tableView.reloadData()
+                self.onModelChanged?()
             }
         }
         let cancelAction = UIAlertAction(title: NSLocalizedString("common.cancel", comment: ""), style: .cancel)
@@ -163,41 +251,49 @@ class ModelListViewController: UITableViewController {
     }
     
     // スワイプ削除
-        override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-            if editingStyle == .delete {
-                
-                // 1. 確認ダイアログを作成
-                let alert = UIAlertController(
-                    title: NSLocalizedString("model_list.delete.title", comment: ""),
-                    message: NSLocalizedString("model_list.delete.message", comment: ""),
-                    preferredStyle: .alert
-                )
-                
-                // 2. 削除アクション
-                let deleteAction = UIAlertAction(title: NSLocalizedString("common.delete", comment: ""), style: .destructive) { _ in
-                    // 削除実行後にModelManagerとテーブルを更新
-                    ModelManager.shared.removeModel(at: indexPath.row)
-                    tableView.deleteRows(at: [indexPath], with: .fade)
-                    
-                    // 削除後にリロードして選択中チェックマークを更新
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        self.tableView.reloadData()
-                    }
-                }
-                
-                // 3. キャンセルアクション
-                let cancelAction = UIAlertAction(title: NSLocalizedString("common.cancel", comment: ""), style: .cancel) { _ in
-                    // キャンセル時はスワイプ状態を閉じる
-                    tableView.reloadRows(at: [indexPath], with: .automatic)
-                }
-                
-                // 4. 確認アラートを表示
-                alert.addAction(cancelAction)
-                alert.addAction(deleteAction)
-                
-                present(alert, animated: true)
+    override func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
+        if editingStyle == .delete {
+            confirmDeleteModel(at: indexPath, isFromSwipe: true)
+        }
+    }
+
+    private func confirmDeleteModel(at indexPath: IndexPath, isFromSwipe: Bool) {
+        guard indexPath.row < ModelManager.shared.models.count else { return }
+        
+        // 1. 確認ダイアログを作成
+        let alert = UIAlertController(
+            title: NSLocalizedString("model_list.delete.title", comment: ""),
+            message: NSLocalizedString("model_list.delete.message", comment: ""),
+            preferredStyle: .alert
+        )
+        
+        // 2. 削除アクション
+        let deleteAction = UIAlertAction(title: NSLocalizedString("common.delete", comment: ""), style: .destructive) { _ in
+            // 削除実行後にModelManagerとテーブルを更新
+            ModelManager.shared.removeModel(at: indexPath.row)
+            self.tableView.deleteRows(at: [indexPath], with: .fade)
+            self.onModelChanged?()
+            
+            // 削除後にリロードして選択中チェックマークを更新
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                self.tableView.reloadData()
             }
         }
+        
+        // 3. キャンセルアクション
+        let cancelAction = UIAlertAction(title: NSLocalizedString("common.cancel", comment: ""), style: .cancel) { _ in
+            if isFromSwipe {
+                // キャンセル時はスワイプ状態を閉じる
+                self.tableView.reloadRows(at: [indexPath], with: .automatic)
+            }
+        }
+        
+        // 4. 確認アラートを表示
+        alert.addAction(cancelAction)
+        alert.addAction(deleteAction)
+        
+        present(alert, animated: true)
+    }
     
     // 標準（ロック）モデルはスワイプ削除不可
     override func tableView(_ tableView: UITableView, editingStyleForRowAt indexPath: IndexPath) -> UITableViewCell.EditingStyle {
@@ -205,36 +301,6 @@ class ModelListViewController: UITableViewController {
             return .none
         }
         return .delete
-    }
-    
-    // MARK: - コンテキストメニュー（長押しメニュー）
-    override func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
-        
-        let modelInfo = ModelManager.shared.models[indexPath.row]
-        
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { suggestedActions in
-            
-            // 1. 名前変更アクション
-            let renameAction = UIAction(title: NSLocalizedString("model_list.rename.title", comment: ""), image: UIImage(systemName: "pencil")) { [weak self] _ in
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
-                self?.showRenameAlert(for: indexPath.row)
-            }
-            // 標準（ロック）モデルは名前変更を無効化
-            if modelInfo.isLock {
-                renameAction.attributes = .disabled
-            }
-            
-            // 2. ラベル管理アクション
-            let iconManageAction = UIAction(title: NSLocalizedString("model_list.menu.label_management", comment: ""), image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in
-                let generator = UIImpactFeedbackGenerator(style: .medium)
-                generator.impactOccurred()
-                
-                self?.openIconManagement(for: modelInfo)
-            }
-            
-            return UIMenu(title: modelInfo.localizedDisplayName, children: [renameAction, iconManageAction])
-        }
     }
     
     // ラベル管理画面へ遷移

@@ -30,8 +30,10 @@ class PreferenceTableViewController: UITableViewController {
     @IBOutlet weak var transparencyTextField: UITextField!
     @IBOutlet weak var countingLineSegmentedControl: UISegmentedControl!
     @IBOutlet weak var showCountingLineSegmentedControl: UISegmentedControl!
+    @IBOutlet weak var edgeFrameCountSegmentedControl: UISegmentedControl!
     @IBOutlet weak var showTotalSegmentedControl: UISegmentedControl!
     @IBOutlet weak var feedbackSegmentedControl: UISegmentedControl!
+    @IBOutlet weak var alertBorderSegmentedControl: UISegmentedControl!
     @IBOutlet weak var resultsLabelSegmentedControl: UISegmentedControl!
     @IBOutlet weak var versionLabelButton: UIButton!
     
@@ -44,18 +46,32 @@ class PreferenceTableViewController: UITableViewController {
         tableView.keyboardDismissMode = .onDrag
         
         setupSegmentedControlsUI()
+        setupSupportFooter()
         loadSettings()
         updateModelButtonDisplay()
         setupVersionLabel()
-        setupSupportFooter()
         setupTextFieldDelegates()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if let footer = tableView.tableFooterView, footer.frame.width != tableView.bounds.width {
-            footer.frame.size.width = tableView.bounds.width
-            footer.layoutIfNeeded()
+        updateSupportFooterLayoutIfNeeded()
+    }
+
+    private func updateSupportFooterLayoutIfNeeded() {
+        guard let footer = tableView.tableFooterView else { return }
+        let targetWidth = tableView.bounds.width
+        guard targetWidth > 0 else { return }
+        
+        let fittingSize = footer.systemLayoutSizeFitting(
+            CGSize(width: targetWidth, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        )
+        let targetHeight = ceil(fittingSize.height)
+        if abs(footer.frame.width - targetWidth) > 0.5 || abs(footer.frame.height - targetHeight) > 0.5 {
+            footer.frame = CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight)
+            tableView.tableFooterView = footer
         }
     }
     
@@ -78,8 +94,10 @@ class PreferenceTableViewController: UITableViewController {
             showDetectThresholdSegmentedControl,
             countingLineSegmentedControl,
             showCountingLineSegmentedControl,
+            edgeFrameCountSegmentedControl,
             showTotalSegmentedControl,
             feedbackSegmentedControl,
+            alertBorderSegmentedControl,
             resultsLabelSegmentedControl,
             frameColorSegmentedControl
         ]
@@ -126,6 +144,9 @@ class PreferenceTableViewController: UITableViewController {
         let showLine = defaults.object(forKey: Constants.showCountingLineKey) as? Bool ?? Constants.defaultShowCountingLine
         showCountingLineSegmentedControl.selectedSegmentIndex = showLine ? 0 : 1
         
+        let edgeFrameCount = defaults.object(forKey: Constants.edgeFrameCountKey) as? Bool ?? Constants.defaultEdgeFrameCount
+        edgeFrameCountSegmentedControl.selectedSegmentIndex = edgeFrameCount ? 0 : 1
+        
         let showTotal = defaults.object(forKey: Constants.showTotalKey) as? Bool ?? Constants.defaultShowTotal
         showTotalSegmentedControl.selectedSegmentIndex = showTotal ? 0 : 1
         
@@ -141,6 +162,10 @@ class PreferenceTableViewController: UITableViewController {
         // 信頼度スコアの表示設定を読み込み
         let showConfidence = defaults.object(forKey: Constants.showConfidenceScoreKey) as? Bool ?? Constants.defaultShowConfidenceScore
         showDetectThresholdSegmentedControl.selectedSegmentIndex = showConfidence ? 0 : 1
+        
+        // 警告時の赤枠表示設定を読み込み
+        let alertBorder = defaults.object(forKey: Constants.alertBorderKey) as? Bool ?? Constants.defaultAlertBorder
+        alertBorderSegmentedControl.selectedSegmentIndex = alertBorder ? 0 : 1
     }
     // MARK: - 値の変更と保存（スライダー）
     
@@ -280,6 +305,11 @@ class PreferenceTableViewController: UITableViewController {
         let showLine = sender.selectedSegmentIndex == 0
         saveSetting(value: showLine, key: Constants.showCountingLineKey, requiresReanalysis: false)
     }
+
+    @IBAction func edgeFrameCountSegmentedControlValueChanged(_ sender: UISegmentedControl) {
+        let enabled = sender.selectedSegmentIndex == 0
+        saveSetting(value: enabled, key: Constants.edgeFrameCountKey, requiresReanalysis: false)
+    }
     
     @IBAction func showTotalSegmentedControlValueChanged(_ sender: UISegmentedControl) {
         let showTotal = sender.selectedSegmentIndex == 0
@@ -289,6 +319,11 @@ class PreferenceTableViewController: UITableViewController {
     @IBAction func feedbackSegmentedControlValueChanged(_ sender: UISegmentedControl) {
         let feedback = sender.selectedSegmentIndex == 0
         saveSetting(value: feedback, key: Constants.feedbackKey, requiresReanalysis: false)
+    }
+
+    @IBAction func alertBorderSegmentedControlValueChanged(_ sender: UISegmentedControl) {
+        let enabled = sender.selectedSegmentIndex == 0
+        saveSetting(value: enabled, key: Constants.alertBorderKey, requiresReanalysis: false)
     }
     
     @IBAction func resultsLabelSegumentedControlValueChanged(_ sender: UISegmentedControl) {
@@ -318,6 +353,8 @@ class PreferenceTableViewController: UITableViewController {
         defaults.set(Constants.defaultShowAllLabels, forKey: Constants.showAllLabelsKey)
         defaults.set(Constants.defaultFrameColor, forKey: Constants.frameColorKey)
         defaults.set(Constants.defaultShowConfidenceScore, forKey: Constants.showConfidenceScoreKey)
+        defaults.set(Constants.defaultAlertBorder, forKey: Constants.alertBorderKey)
+        defaults.set(Constants.defaultEdgeFrameCount, forKey: Constants.edgeFrameCountKey)
         
         NotificationCenter.default.post(name: Constants.settingsRequireReanalysisNotification, object: nil)
         loadSettings()
@@ -371,7 +408,7 @@ class PreferenceTableViewController: UITableViewController {
 
     // サポート・プライバシーポリシーリンク用フッターを設定
     private func setupSupportFooter() {
-        let footerHeight: CGFloat = 146
+        let footerHeight: CGFloat = 140
         let footerView = UIView(frame: CGRect(x: 0, y: 0, width: tableView.bounds.width, height: footerHeight))
         footerView.backgroundColor = .clear
 
@@ -393,13 +430,14 @@ class PreferenceTableViewController: UITableViewController {
 
         let stackView = UIStackView(arrangedSubviews: [headerLabel, manualButton, privacyButton])
         stackView.axis = .vertical
-        stackView.spacing = 10
-        stackView.setCustomSpacing(8, after: headerLabel)
+        stackView.spacing = 8
+        stackView.setCustomSpacing(10, after: manualButton)
         stackView.translatesAutoresizingMaskIntoConstraints = false
 
         footerView.addSubview(stackView)
         NSLayoutConstraint.activate([
-            stackView.topAnchor.constraint(equalTo: footerView.topAnchor, constant: 16),
+            stackView.topAnchor.constraint(equalTo: footerView.topAnchor, constant: 12),
+            stackView.bottomAnchor.constraint(equalTo: footerView.bottomAnchor, constant: -16),
             stackView.leadingAnchor.constraint(equalTo: footerView.leadingAnchor, constant: 16),
             stackView.trailingAnchor.constraint(equalTo: footerView.trailingAnchor, constant: -16),
             manualButton.heightAnchor.constraint(equalToConstant: 35),
@@ -407,6 +445,7 @@ class PreferenceTableViewController: UITableViewController {
         ])
 
         tableView.tableFooterView = footerView
+        updateSupportFooterLayoutIfNeeded()
     }
 
     private func makeLinkButton(title: String, systemImageName: String, action: Selector) -> UIButton {

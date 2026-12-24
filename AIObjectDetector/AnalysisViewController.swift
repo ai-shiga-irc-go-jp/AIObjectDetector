@@ -21,8 +21,8 @@ class AnalysisViewController: UIViewController {
     @IBOutlet weak var preferenceContainerView: UIView!
     @IBOutlet weak var resultsShadowView: UIView!
     @IBOutlet weak var resultsOuterView: UIView!
-    @IBOutlet weak var preferenceButtonItem: UIBarButtonItem!
-    @IBOutlet weak var reselectButton: UIBarButtonItem!
+    @IBOutlet var preferenceButtonItem: UIBarButtonItem!
+    @IBOutlet var reselectButton: UIBarButtonItem!
     @IBOutlet var countFrameButtonItem: UIBarButtonItem!
     @IBOutlet var countStartButtonItem: UIBarButtonItem!
     @IBOutlet var countStopButtonItem: UIBarButtonItem!
@@ -83,6 +83,65 @@ class AnalysisViewController: UIViewController {
     var multipleObjectTrackingCounter: MultipleObjectTrackingCounter = MultipleObjectTrackingCounter()
     var resultsViewController: ResultsViewController!
     var captureSession: AVCaptureSession?
+    /// リアルタイムカメラモードで使用するカメラの uniqueID（nil の場合はデフォルトカメラ）
+    var selectedCameraUniqueID: String?
+    /// カメラ入力ごとの回転設定保存キー（UserDefaults用）
+    private var activeCameraRotationKey: String?
+    /// ナビゲーションバー右側の回転ボタン（設定ボタンの隣に配置）
+    private lazy var rotateButtonItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(
+            image: UIImage(systemName: "rotate.right"),
+            style: .plain,
+            target: self,
+            action: #selector(tapRotateButton)
+        )
+        item.accessibilityLabel = NSLocalizedString("analysis.button.rotate", comment: "")
+        item.tintColor = .systemBlue
+        return item
+    }()
+
+    /// ナビゲーションバー右側のカメラ切替ボタン（複数カメラ利用時のみ、設定と回転の間に配置）
+    private lazy var cameraSwitchButtonItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(
+            image: UIImage(systemName: "video.fill"),
+            style: .plain,
+            target: self,
+            action: #selector(tapCameraSwitchButton)
+        )
+        item.accessibilityLabel = NSLocalizedString("analysis.button.switch_camera", comment: "")
+        item.tintColor = .systemBlue
+        return item
+    }()
+
+    /// 下部ツールバーのライブカウント（eye）ボタン
+    private lazy var liveCountButtonItem: UIBarButtonItem = {
+        let item = UIBarButtonItem(
+            image: UIImage(systemName: "eye"),
+            style: .plain,
+            target: self,
+            action: #selector(tapLiveCountButton)
+        )
+        item.accessibilityLabel = NSLocalizedString("analysis.button.live_count", comment: "")
+        item.tintColor = .systemBlue
+        return item
+    }()
+
+    /// カウントモードの4状態（初期状態＝オフ／プレビュー）
+    enum CountingDisplayMode: String {
+        case liveCount           // eye=ピンク, 累積=青（画面内オブジェクトを常時自動カウント）
+        case livePaused          // eye=青, 累積=青（ライブカウント停止中・映像再生/停止とは独立）
+        case cumulativeRunning   // eye=青, 累積=ピンク（ライン通過で累積カウント中）
+        case cumulativePaused    // eye=青, 累積=青（累積結果を保持・映像停止中）
+    }
+    private var countingDisplayMode: CountingDisplayMode = .livePaused
+    /// 前回セッションから復元する動画状態（MainViewController から渡される）
+    var pendingVideoStateToRestore: SavedVideoState?
+    /// 前回セッションから復元する静止画の手動回転ステップ（0..3）
+    var initialStillRotationSteps: Int = 0
+    private var hasAppliedInitialStillRotation = false
+    private var enableAlertBorder: Bool = Constants.defaultAlertBorder
+    private var enableEdgeFrameCount: Bool = Constants.defaultEdgeFrameCount
+    private var alertBorderView: UIView?
     private static let cameraSessionQueue = DispatchQueue(label: "jp.lg.shiga.pref.AIObjectDetectionCounter.cameraSessionQueue")
     private let videoOutputQueue = DispatchQueue(label: "jp.lg.shiga.pref.AIObjectDetectionCounter.videoOutputQueue", qos: .userInitiated)
     private var isConfiguringCaptureSession = false
@@ -100,6 +159,10 @@ class AnalysisViewController: UIViewController {
     var showAllLabels: Bool = true
     var showConfidenceScore: Bool = false
     var videoImageOrientation: CGImagePropertyOrientation = .up
+    /// 素材（カメラ／動画／静止画）本来の基準向き
+    private var baseImageOrientation: CGImagePropertyOrientation = .up
+    /// ユーザー操作による追加回転ステップ（0: 0°, 1: 90°時計回り, 2: 180°, 3: 270°時計回り）
+    private var userRotationSteps: Int = 0
     private var isSeeking = false //シーク過負荷を防ぐ
     private var isProcessingPreviewFrame = false //プレビューの渋滞を防ぐ
     // 手動カウントラインのドラッグ操作用変数
@@ -121,11 +184,19 @@ class AnalysisViewController: UIViewController {
     private var workspaceView: DockingWorkspaceView!
     private var isVideoLoadingCancelled = false
     private var videoLoadProgress: Progress?
-    // 画面の対角線長（描画スケール基準）
-    private lazy var currentDisplaySize: CGFloat = {
-        let size = UIScreen.main.bounds.size
+    private var pendingDocumentPickerIsMovie: Bool = false
+    // 画面の対角線長（描画スケール基準：ウィンドウリサイズ・折りたたみ開閉にも追従）
+    private var currentDisplaySize: CGFloat {
+        let size: CGSize
+        if let windowSize = self.viewIfLoaded?.window?.bounds.size, windowSize.width > 0, windowSize.height > 0 {
+            size = windowSize
+        } else if let viewSize = self.viewIfLoaded?.bounds.size, viewSize.width > 0, viewSize.height > 0 {
+            size = viewSize
+        } else {
+            size = CGSize(width: 390, height: 844)
+        }
         return hypot(size.width, size.height)
-    }()
+    }
     
     // スレッド間で安全にデータを共有するボックス
     final class ThreadSafeZoom: @unchecked Sendable {
@@ -145,9 +216,54 @@ class AnalysisViewController: UIViewController {
             }
         }
     }
+
+    // 動画連続カウント中に設定変更をリアルタイム反映するためのスレッドセーフ保持ボックス
+    struct RenderSettingsSnapshot: Sendable {
+        var lineWidth: CGFloat
+        var fontSize: CGFloat
+        var showLine: Bool
+        var screenSize: CGFloat
+        var showConfidence: Bool
+    }
+
+    final class ThreadSafeRenderSettings: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _value = RenderSettingsSnapshot(
+            lineWidth: CGFloat(Constants.defaultBoxWidth),
+            fontSize: CGFloat(Constants.defaultFontSize),
+            showLine: true,
+            screenSize: 930.0,
+            showConfidence: false
+        )
+        
+        func update(_ newValue: RenderSettingsSnapshot) {
+            lock.lock()
+            defer { lock.unlock() }
+            _value = newValue
+        }
+        
+        func snapshot() -> RenderSettingsSnapshot {
+            lock.lock()
+            defer { lock.unlock() }
+            return _value
+        }
+    }
     
-    // スレッドセーフなズーム倍率の保持用
+    // スレッドセーフなズーム倍率・描画設定の保持用
     private let safeZoom = ThreadSafeZoom()
+    private let safeRenderSettings = ThreadSafeRenderSettings()
+
+    private func syncSafeRenderSettings() {
+        safeRenderSettings.update(
+            RenderSettingsSnapshot(
+                lineWidth: self.frameLineWidth,
+                fontSize: self.labelFontSize,
+                showLine: self.showCountingLine,
+                screenSize: self.currentDisplaySize,
+                showConfidence: self.showConfidenceScore
+            )
+        )
+    }
     
     // MARK: - Lifecycle
     override func viewDidLoad() {
@@ -155,6 +271,7 @@ class AnalysisViewController: UIViewController {
         ciContext = CIContext()
         setupModel()
         setupSubViews()
+        setupAlertBorderView()
         setupPauseBadge()
         
         setupGestures()
@@ -175,6 +292,10 @@ class AnalysisViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(handleCaptureSessionInterruptionEnded), name: AVCaptureSession.interruptionEndedNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleCaptureSessionRuntimeError(_:)), name: AVCaptureSession.runtimeErrorNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleAppDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAppWillResignOrBackground), name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAppWillResignOrBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleCameraDeviceConnected(_:)), name: AVCaptureDevice.wasConnectedNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleCameraDeviceDisconnected(_:)), name: AVCaptureDevice.wasDisconnectedNotification, object: nil)
         
         //スライダーの視認性アップ
         timeSlider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.5)
@@ -229,13 +350,11 @@ class AnalysisViewController: UIViewController {
     
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        saveCurrentVideoStateIfNeeded()
         setInteractivePopGesturesEnabled(true)
         isViewVisible = false
         if currentMode == .camera {
             stopCaptureSession()
-        }
-        if hasCompletedVideo {
-            hasCompletedVideo = false
         }
         
         // 画面終了時にタイマーを解放
@@ -295,11 +414,7 @@ class AnalysisViewController: UIViewController {
         currentTimeOuterView.clipsToBounds = true
         movieLengthOuterView.layer.cornerRadius = movieLengthOuterView.bounds.height / 2.0
         movieLengthOuterView.clipsToBounds = true
-        
-        if let windowSize = self.view.window?.bounds.size {
-            // ウィンドウ全体の対角線長を記録
-            self.currentDisplaySize = hypot(windowSize.width, windowSize.height)
-        }
+        syncSafeRenderSettings()
     }
     
     // MARK: - Setup
@@ -525,12 +640,18 @@ class AnalysisViewController: UIViewController {
                         self.checkAndStartVideoAnalysis()
                     }
                     
-                    if self.currentMode == .movieFile && self.isVideoPaused {
+                    if (self.currentMode == .movieFile && self.isVideoPaused) || (self.currentMode == .camera && self.isCameraPaused) {
                         if let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
                             self.multipleObjectTrackingCounter.trackedObjects.removeAll()
-                            self.multipleObjectTrackingCounter.analyze(pixelBuffer: lastBuffer, orientation: self.orientation)
+                            self.multipleObjectTrackingCounter.analyze(pixelBuffer: lastBuffer, orientation: self.orientation, isStaticAnalysis: true)
+                            if self.countingDisplayMode == .liveCount {
+                                self.multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                            }
                             self.renderAndUpdateUI(pixelBuffer: lastBuffer)
                         }
+                    }
+                    if self.currentMode == .movieFile && self.player != nil {
+                        self.saveCurrentVideoStateIfNeeded()
                     }
                 }
             } catch {
@@ -540,12 +661,34 @@ class AnalysisViewController: UIViewController {
         }
     }
     
-    func setupSubViews() {
-        resultsShadowView.isHidden = true
-        preferenceShadowView.isHidden = true
-        updateBottomToolbar()
-        
+    private func resultsPanelVisibleKey(for mode: ResultsLog.SourceType) -> String {
+        return "\(Constants.panelResultsVisibleKeyPrefix)\(mode.rawValue)"
+    }
+
+    private func preferencePanelVisibleKey(for mode: ResultsLog.SourceType) -> String {
+        return "\(Constants.panelPreferenceVisibleKeyPrefix)\(mode.rawValue)"
+    }
+
+    /// 現在の解析モード（カメラ／動画／静止画）ごとに保存されたパネル表示状態を復元
+    private func restorePanelVisibilityForCurrentMode() {
+        let defaults = UserDefaults.standard
+        let resultsVisible = defaults.object(forKey: resultsPanelVisibleKey(for: currentMode)) as? Bool ?? true
+        let prefVisible = defaults.object(forKey: preferencePanelVisibleKey(for: currentMode)) as? Bool ?? false
+        resultsShadowView.isHidden = !resultsVisible
+        preferenceShadowView.isHidden = !prefVisible
         updateToolbarButtonColors()
+    }
+
+    /// 現在の解析モード（カメラ／動画／静止画）ごとのパネル表示状態を保存
+    private func savePanelVisibilityForCurrentMode() {
+        let defaults = UserDefaults.standard
+        defaults.set(!resultsShadowView.isHidden, forKey: resultsPanelVisibleKey(for: currentMode))
+        defaults.set(!preferenceShadowView.isHidden, forKey: preferencePanelVisibleKey(for: currentMode))
+    }
+
+    func setupSubViews() {
+        restorePanelVisibilityForCurrentMode()
+        updateBottomToolbar()
         
         self.children.forEach { vc in
             if let resultsVC = vc as? ResultsViewController {
@@ -648,14 +791,224 @@ class AnalysisViewController: UIViewController {
     }
     
     func updateNavigationBar() {
-        if currentMode == .movieFile {
+        var rightItems: [UIBarButtonItem] = []
+        if let preferenceButtonItem = preferenceButtonItem {
+            rightItems.append(preferenceButtonItem)
+        }
+        rightItems.append(rotateButtonItem)
+        // リアルタイムカウント時：利用可能なカメラが複数ある場合は、回転ボタンの左（動画・静止画再選択と同じ位置）にカメラ切替ボタンを配置
+        if currentMode == .camera,
+           CameraDiscoveryHelper.selectableCameras(includeFrontCamera: true).count >= 2 {
+            rightItems.append(cameraSwitchButtonItem)
+        } else if currentMode == .movieFile, let reselectButton = reselectButton {
             reselectButton.image = UIImage(systemName: "film.fill")
             reselectButton.isHidden = false
-        } else if currentMode == .stillImage {
+            rightItems.append(reselectButton)
+        } else if currentMode == .stillImage, let reselectButton = reselectButton {
             reselectButton.image = UIImage(systemName: "photo.fill")
             reselectButton.isHidden = false
+            rightItems.append(reselectButton)
         } else {
-            reselectButton.isHidden = true
+            reselectButton?.isHidden = true
+        }
+        self.navigationItem.rightBarButtonItems = rightItems
+        updateRotateButtonState()
+    }
+
+    private func setupAlertBorderView() {
+        let borderView = UIView()
+        borderView.isUserInteractionEnabled = false
+        borderView.backgroundColor = .clear
+        borderView.layer.borderColor = UIColor.systemRed.cgColor
+        borderView.layer.borderWidth = 10.0
+        borderView.alpha = 0.0
+        borderView.translatesAutoresizingMaskIntoConstraints = false
+        
+        // 映像領域（analysisView）の最前面に重ね、設定・結果パネルやツールバーの邪魔をしない
+        self.analysisView.addSubview(borderView)
+        NSLayoutConstraint.activate([
+            borderView.topAnchor.constraint(equalTo: self.analysisView.topAnchor),
+            borderView.bottomAnchor.constraint(equalTo: self.analysisView.bottomAnchor),
+            borderView.leadingAnchor.constraint(equalTo: self.analysisView.leadingAnchor),
+            borderView.trailingAnchor.constraint(equalTo: self.analysisView.trailingAnchor)
+        ])
+        self.alertBorderView = borderView
+    }
+
+    private func updateAlertBorderVisual() {
+        let shouldShow = self.enableAlertBorder && self.multipleObjectTrackingCounter.hasWarningObjectInCurrentFrame()
+        let targetAlpha: CGFloat = shouldShow ? 1.0 : 0.0
+        guard let borderView = self.alertBorderView, borderView.alpha != targetAlpha else { return }
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            borderView.alpha = targetAlpha
+        }
+    }
+
+    private func setCameraPaused(_ paused: Bool, haptic: Bool = false) {
+        self.isCameraPaused = paused
+        UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+            self.pauseBadge.alpha = paused ? 1.0 : 0.0
+            self.pauseBadge.transform = paused ? .identity : CGAffineTransform(scaleX: 0.8, y: 0.8)
+        }
+        if haptic {
+            if paused {
+                heavyFeedback.impactOccurred()
+                heavyFeedback.prepare()
+            } else {
+                lightFeedback.impactOccurred()
+                lightFeedback.prepare()
+            }
+        }
+    }
+
+    private func updateRotateButtonState() {
+        let isCounting = (countingDisplayMode == .cumulativeRunning)
+        rotateButtonItem.isEnabled = !isCounting
+        rotateButtonItem.tintColor = (userRotationSteps == 0) ? .systemBlue : .systemPink
+        cameraSwitchButtonItem.isEnabled = !isCounting
+    }
+
+    @objc private func tapCameraSwitchButton() {
+        guard currentMode == .camera, countingDisplayMode != .cumulativeRunning else { return }
+        let cameras = CameraDiscoveryHelper.selectableCameras(includeFrontCamera: true)
+        guard cameras.count >= 2 else {
+            updateNavigationBar()
+            return
+        }
+        
+        let currentDevice = (self.captureSession?.inputs.first as? AVCaptureDeviceInput)?.device
+        let currentID = currentDevice?.uniqueID ?? self.selectedCameraUniqueID
+        let isMac = ProcessInfo.processInfo.isiOSAppOnMac
+        
+        let options = cameras.map { item -> IconSelectionOption in
+            let isCurrent: Bool
+            if let currentID = currentID, item.device.uniqueID == currentID {
+                isCurrent = true
+            } else if isMac, let currentDevice = currentDevice,
+                      item.device.modelID == currentDevice.modelID,
+                      item.device.localizedName == currentDevice.localizedName {
+                isCurrent = true
+            } else {
+                isCurrent = false
+            }
+            return IconSelectionOption(title: item.title, isSelected: isCurrent) { [weak self] in
+                guard let self = self, !isCurrent else { return }
+                self.switchCamera(to: item.device.uniqueID)
+            }
+        }
+        
+        presentIconSelectionSheet(
+            title: NSLocalizedString("camera_picker.sheet.title", comment: ""),
+            symbolName: "video.fill",
+            options: options
+        )
+    }
+
+    /// リアルタイムカメラモード中に別のカメラ入力へ切り替える
+    private func switchCamera(to cameraUniqueID: String) {
+        guard currentMode == .camera, !isConfiguringCaptureSession else { return }
+        lightFeedback.impactOccurred()
+        
+        stopCaptureSession()
+        self.captureSession = nil
+        self.selectedCameraUniqueID = cameraUniqueID
+        if self.isCameraPaused {
+            setCameraPaused(false)
+        }
+        self.multipleObjectTrackingCounter.trackedObjects.removeAll()
+        setupCaptureSession()
+    }
+
+    /// 基準向きに時計回り90度 × steps の回転を合成した CGImagePropertyOrientation を返す
+    private func rotatedOrientation(from base: CGImagePropertyOrientation, clockwiseSteps: Int) -> CGImagePropertyOrientation {
+        let steps = ((clockwiseSteps % 4) + 4) % 4
+        if steps == 0 { return base }
+        let normalCycle: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+        if let idx = normalCycle.firstIndex(of: base) {
+            return normalCycle[(idx + steps) % 4]
+        }
+        let mirroredCycle: [CGImagePropertyOrientation] = [.upMirrored, .rightMirrored, .downMirrored, .leftMirrored]
+        if let idx = mirroredCycle.firstIndex(of: base) {
+            return mirroredCycle[(idx + steps) % 4]
+        }
+        return base
+    }
+
+    /// baseImageOrientation と userRotationSteps を合成して推論・描画の向きへ反映する
+    private func applyEffectiveImageOrientation() {
+        let effective = rotatedOrientation(from: self.baseImageOrientation, clockwiseSteps: self.userRotationSteps)
+        self.videoImageOrientation = effective
+        self.multipleObjectTrackingCounter.imageOrientation = effective
+        self.updateRotateButtonState()
+    }
+
+    /// カメラ入力ごとに安定した保存キーを生成（USBポート差し替えでもモデル名で記憶を維持）
+    nonisolated private func cameraRotationStorageKey(for device: AVCaptureDevice) -> String {
+        if #available(iOS 17.0, *), device.deviceType == .external {
+            return "\(Constants.cameraRotationKeyPrefix)ext_\(device.modelID)|\(device.localizedName)"
+        }
+        if ProcessInfo.processInfo.isiOSAppOnMac {
+            return "\(Constants.cameraRotationKeyPrefix)mac_\(device.modelID)|\(device.localizedName)"
+        }
+        switch device.position {
+        case .back: return "\(Constants.cameraRotationKeyPrefix)builtin_back"
+        case .front: return "\(Constants.cameraRotationKeyPrefix)builtin_front"
+        default: return "\(Constants.cameraRotationKeyPrefix)\(device.uniqueID)"
+        }
+    }
+
+    @objc private func tapRotateButton() {
+        guard !(isCountingVideo || isCameraCounting) else { return }
+        lightFeedback.impactOccurred()
+        
+        userRotationSteps = (userRotationSteps + 1) % 4
+        
+        // カメラモード時は選択中カメラ入力ごとに回転設定を永続記憶
+        if currentMode == .camera, let key = activeCameraRotationKey {
+            UserDefaults.standard.set(userRotationSteps, forKey: key)
+        } else if currentMode == .stillImage {
+            LastSessionStore.updateStillImageRotation(userRotationSteps)
+        } else if currentMode == .movieFile {
+            saveCurrentVideoStateIfNeeded()
+        }
+        
+        applyEffectiveImageOrientation()
+        
+        if currentMode == .stillImage {
+            // 静止画モード：新しい向きで即座に再解析・再描画
+            processStillImage()
+        } else if currentMode == .movieFile {
+            // 動画モード：一時停止中なら現フレームを新しい向きで即座に再解析・再描画
+            if isVideoPaused, let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
+                let targetOrientation = self.orientation
+                let isLive = (self.countingDisplayMode == .liveCount)
+                self.videoOutputQueue.async { [weak self] in
+                    guard let self = self else { return }
+                    self.multipleObjectTrackingCounter.analyze(pixelBuffer: lastBuffer, orientation: targetOrientation, isStaticAnalysis: true)
+                    if isLive {
+                        self.multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                    }
+                    Task { @MainActor in
+                        self.renderAndUpdateUI(pixelBuffer: lastBuffer)
+                    }
+                }
+            }
+        } else if currentMode == .camera {
+            // カメラモード：一時停止中なら静止中フレームを新しい向きで即座に再解析・再描画
+            if isCameraPaused, let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
+                let targetOrientation = self.orientation
+                let isLive = (self.countingDisplayMode == .liveCount)
+                self.videoOutputQueue.async { [weak self] in
+                    guard let self = self else { return }
+                    self.multipleObjectTrackingCounter.analyze(pixelBuffer: lastBuffer, orientation: targetOrientation, isStaticAnalysis: true)
+                    if isLive {
+                        self.multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                    }
+                    Task { @MainActor in
+                        self.renderAndUpdateUI(pixelBuffer: lastBuffer)
+                    }
+                }
+            }
         }
     }
 
@@ -663,31 +1016,36 @@ class AnalysisViewController: UIViewController {
         let flexSpace = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
         var items: [UIBarButtonItem] = [flexSpace]
         
-        // 1. 枠線カウントボタンは全モード共通
-        items.append(self.countFrameButtonItem)
-        
-        // 2. モードごとのカウント判定
-        if currentMode == .camera {
-            // カメラモード
-            if isCameraCounting {
-                items.append(self.countStopButtonItem)
-            } else {
-                items.append(self.countStartButtonItem)
-            }
-        } else if currentMode == .movieFile {
-            // 動画モード
-            if isCountingVideo {
-                items.append(self.countStopButtonItem)
-            } else {
-                items.append(self.countStartButtonItem)
+        // カメラ・動画モード：左から [eye（ライブカウント）] [累積カウント] [結果表示] を固定配置
+        if currentMode == .camera || currentMode == .movieFile {
+            switch countingDisplayMode {
+            case .liveCount:
+                liveCountButtonItem.tintColor = .systemPink
+                countStartButtonItem.tintColor = .systemBlue
+                items.append(liveCountButtonItem)
+                items.append(countStartButtonItem)
+            case .livePaused:
+                liveCountButtonItem.tintColor = .systemBlue
+                countStartButtonItem.tintColor = .systemBlue
+                items.append(liveCountButtonItem)
+                items.append(countStartButtonItem)
+            case .cumulativeRunning:
+                liveCountButtonItem.tintColor = .systemBlue
+                items.append(liveCountButtonItem)
+                items.append(countStopButtonItem)
+            case .cumulativePaused:
+                liveCountButtonItem.tintColor = .systemBlue
+                countStartButtonItem.tintColor = .systemBlue
+                items.append(liveCountButtonItem)
+                items.append(countStartButtonItem)
             }
         }
-        // 静止画モード(.stillImage)の場合は、ここには何も追加しない（＝ボタンが出ない）
+        // 静止画モードは開いた瞬間にライブカウント（フレーム内全計数）済みのため結果表示ボタンのみ
         
-        // 3. 結果表示ボタンは全モード共通
         items.append(self.resultsButtonItem)
         
-        self.bottomToolbar.setItems(items, animated: true)
+        self.bottomToolbar.setItems(items, animated: false)
+        self.updateRotateButtonState()
     }
     
     private func updateToolbarButtonColors() {
@@ -707,18 +1065,21 @@ class AnalysisViewController: UIViewController {
     
     func toggleResults() {
         resultsShadowView.isHidden.toggle()
+        savePanelVisibilityForCurrentMode()
         updateToolbarButtonColors()
     }
     
     func switchToCameraMode() {
         currentMode = .camera
+        countingDisplayMode = .livePaused
         isCountingVideo = false
         isCameraCounting = false
         self.isCameraPaused = false
-        self.isCameraPaused = false
         self.pauseBadge?.alpha = 0.0  // モード切替時にバッジを非表示
-        self.videoImageOrientation = .up
-        self.multipleObjectTrackingCounter.imageOrientation = .up
+        self.baseImageOrientation = .up
+        self.applyEffectiveImageOrientation()
+        restorePanelVisibilityForCurrentMode()
+        updateNavigationBar()
         setupCaptureSession()
     }
     
@@ -744,17 +1105,21 @@ class AnalysisViewController: UIViewController {
             let tracker = self.multipleObjectTrackingCounter
             
             let targetOrientation: UIInterfaceOrientation
-            if self.currentMode == .stillImage, let image = self.inputImage {
-                targetOrientation = self.convertToUIOrientation(image.imageOrientation.cgOrientation)
+            if self.currentMode == .stillImage {
+                targetOrientation = self.convertToUIOrientation(self.videoImageOrientation)
             } else {
                 targetOrientation = self.orientation
             }
             
+            let isLive = (self.countingDisplayMode == .liveCount || self.currentMode == .stillImage)
             Task.detached(priority: .userInitiated) { [weak self] in
                 guard let self = self else { return }
                 
                 // 新しい設定値で再推論を実行
                 tracker.analyze(pixelBuffer: lastBuffer, orientation: targetOrientation, isStaticAnalysis: true)
+                if isLive {
+                    tracker.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                }
                 
                 Task { @MainActor in
                     self.renderAndUpdateUI(pixelBuffer: lastBuffer)
@@ -802,6 +1167,7 @@ class AnalysisViewController: UIViewController {
             self.preferenceShadowView.isHidden.toggle()
             self.view.layoutIfNeeded() // StackViewのレイアウト変更を即時反映
         })
+        savePanelVisibilityForCurrentMode()
         updateToolbarButtonColors()
     }
     
@@ -830,46 +1196,233 @@ class AnalysisViewController: UIViewController {
         }
     }
     
+    @objc private func tapLiveCountButton() {
+        // ライブカウント稼働中 ⇔ 停止中 をトグル（カメラ／動画の再生・停止とは独立）
+        if countingDisplayMode == .liveCount {
+            countingDisplayMode = .livePaused
+            heavyFeedback.impactOccurred()
+            heavyFeedback.prepare()
+            updateBottomToolbar()
+            saveCurrentVideoStateIfNeeded()
+            onMovieStateChanged?()
+            return
+        }
+        
+        if countingDisplayMode == .livePaused {
+            countingDisplayMode = .liveCount
+            lightFeedback.impactOccurred()
+            lightFeedback.prepare()
+            if let lastBuffer = multipleObjectTrackingCounter.newPixelBuffer {
+                multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                renderAndUpdateUI(pixelBuffer: lastBuffer)
+            }
+            updateBottomToolbar()
+            saveCurrentVideoStateIfNeeded()
+            onMovieStateChanged?()
+            return
+        }
+        
+        // 累積カウント実行中に直接押された場合は、まず安全に停止して確認ダイアログへ
+        if countingDisplayMode == .cumulativeRunning {
+            tapCountStopButton(self)
+        }
+        
+        if multipleObjectTrackingCounter.totalCount > 0 {
+            presentIconSelectionSheet(
+                title: NSLocalizedString("analysis.live_count_return.title", comment: ""),
+                message: NSLocalizedString("analysis.live_count_return.message", comment: ""),
+                symbolName: "eye",
+                options: [
+                    IconSelectionOption(
+                        title: NSLocalizedString("analysis.live_count_return.action", comment: ""),
+                        isDestructive: true
+                    ) { [weak self] in
+                        self?.enterLiveCountMode()
+                    }
+                ]
+            )
+        } else {
+            enterLiveCountMode()
+        }
+    }
+
+    /// 累積カウントをリセットしてライブカウントモードへ復帰する（映像の再生／停止状態は維持）
+    private func enterLiveCountMode() {
+        self.isCountingVideo = false
+        self.isCameraCounting = false
+        self.hasCompletedVideo = false
+        if self.currentEngineMode == .counting {
+            self.switchAnalysisEngine(to: .preview)
+        }
+        
+        self.multipleObjectTrackingCounter.resetToLiveCount()
+        self.countingDisplayMode = .liveCount
+        
+        if (currentMode == .camera && isCameraPaused) || (currentMode == .movieFile && isVideoPaused) {
+            if let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
+                self.multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                self.renderAndUpdateUI(pixelBuffer: lastBuffer)
+            }
+        }
+        
+        self.updateResultsView(
+            objectCounter: self.multipleObjectTrackingCounter.objectCounter,
+            totalCount: self.multipleObjectTrackingCounter.totalCount,
+            objectLabels: self.multipleObjectTrackingCounter.objectLabels
+        )
+        self.updateAlertBorderVisual()
+        self.updateBottomToolbar()
+        self.updateMovieControlUI()
+        self.saveCurrentVideoStateIfNeeded()
+        self.onMovieStateChanged?()
+    }
+
+    private func isVideoAtEnd() -> Bool {
+        guard let player = player, let item = player.currentItem else { return false }
+        let currentTime = CMTimeGetSeconds(player.currentTime())
+        let duration = CMTimeGetSeconds(item.duration)
+        return !duration.isNaN && !currentTime.isNaN && duration > 0 && currentTime >= duration - 0.1
+    }
+
+    private func isVideoPastStart() -> Bool {
+        guard currentMode == .movieFile else { return false }
+        let currentSeconds: Double
+        if currentEngineMode == .counting {
+            currentSeconds = CMTimeGetSeconds(self.lastProcessedTime)
+        } else if let player = player {
+            currentSeconds = CMTimeGetSeconds(player.currentTime())
+        } else {
+            currentSeconds = 0
+        }
+        return currentSeconds.isFinite && !currentSeconds.isNaN && currentSeconds > 0.05
+    }
+
+    /// 動画末尾からカウントをリセット＋先頭巻き戻し＋連続カウントを一括開始する
+    private func restartVideoCountFromBeginning() {
+        guard currentMode == .movieFile, let player = player else { return }
+        self.isCountingVideo = false
+        self.hasCompletedVideo = false
+        self.countingDisplayMode = .livePaused
+        self.multipleObjectTrackingCounter.resetToLiveCount()
+        self.multipleObjectTrackingCounter.trackedObjects.removeAll()
+        
+        self.updateResultsView(
+            objectCounter: self.multipleObjectTrackingCounter.objectCounter,
+            totalCount: self.multipleObjectTrackingCounter.totalCount,
+            objectLabels: self.multipleObjectTrackingCounter.objectLabels
+        )
+        self.updateAlertBorderVisual()
+        
+        self.lastProcessedTime = .zero
+        self.timeSlider.value = 0
+        self.updateTimeLabel(seconds: 0)
+        self.isSyncingPlayer = true
+        
+        player.pause()
+        player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.isSyncingPlayer = false
+                self.countingDisplayMode = .cumulativeRunning
+                self.isCountingVideo = true
+                if self.enableEdgeFrameCount {
+                    self.multipleObjectTrackingCounter.startCount()
+                } else {
+                    self.multipleObjectTrackingCounter.resumeCount()
+                }
+                self.switchAnalysisEngine(to: .counting, startTimeOverride: .zero)
+                self.onMovieStateChanged?()
+                self.updateBottomToolbar()
+            }
+        }
+    }
+
     @IBAction func tapCountStartButton(_ sender: Any) {
-        // フラグとエンジン状態を更新
+        if currentMode == .movieFile && isVideoAtEnd() {
+            let hasCount = multipleObjectTrackingCounter.totalCount > 0
+            let messageKey = hasCount
+                ? "analysis.restart_from_start.message_with_count"
+                : "analysis.restart_from_start.message_empty"
+            presentIconSelectionSheet(
+                title: NSLocalizedString("analysis.restart_from_start.title", comment: ""),
+                message: NSLocalizedString(messageKey, comment: ""),
+                symbolName: "memories.badge.plus",
+                options: [
+                    IconSelectionOption(
+                        title: NSLocalizedString("analysis.restart_from_start.action", comment: ""),
+                        isDestructive: hasCount
+                    ) { [weak self] in
+                        self?.restartVideoCountFromBeginning()
+                    }
+                ]
+            )
+            return
+        }
+        let isResumingFromPause = (self.countingDisplayMode == .cumulativePaused)
+        
+        if !isResumingFromPause {
+            // ライブカウントから新規に累積カウントを開始する場合は一度リセットしてからフレームカウント開始
+            self.multipleObjectTrackingCounter.clearCountDataOnly()
+        }
+        
+        self.countingDisplayMode = .cumulativeRunning
+        
         if currentMode == .movieFile {
             self.isCountingVideo = true
+            if self.enableEdgeFrameCount {
+                self.multipleObjectTrackingCounter.startCount()
+            } else {
+                self.multipleObjectTrackingCounter.resumeCount()
+            }
             self.switchAnalysisEngine(to: .counting)
         } else if currentMode == .camera {
             self.isCameraCounting = true
+            if self.enableEdgeFrameCount {
+                self.multipleObjectTrackingCounter.startCount()
+            } else {
+                self.multipleObjectTrackingCounter.resumeCount()
+            }
         }
         
-        multipleObjectTrackingCounter.startCount()
-        
-        // 状態確定後にツールバーを更新
+        self.onMovieStateChanged?()
         self.updateBottomToolbar()
     }
     
     @IBAction func tapCountStopButton(_ sender: Any) {
-        // フラグとエンジン状態を更新
+        // 設定「開始・終了時の画面内カウント」に応じて終了時フレームカウントを切り替え
+        if self.enableEdgeFrameCount {
+            self.multipleObjectTrackingCounter.finalizeCountImmediately()
+        } else {
+            self.multipleObjectTrackingCounter.pauseCount()
+        }
+        
         if currentMode == .movieFile {
             self.isCountingVideo = false
             self.switchAnalysisEngine(to: .preview)
         } else {
-            self.isCountingVideo = false // 念のためのリセット
+            self.isCountingVideo = false
             self.isCameraCounting = false
         }
         
-        multipleObjectTrackingCounter.stopCount()
+        self.countingDisplayMode = .cumulativePaused
         self.analysisEndDate = Date()
-        showResults()
-        self.onMovieStateChanged?()
         
-        // 状態確定後にツールバーを更新
+        // 停止確定後の最終フレームとカウント結果を画面へ即時反映
+        if let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
+            self.renderAndUpdateUI(pixelBuffer: lastBuffer)
+        }
+        
+        self.onMovieStateChanged?()
         self.updateBottomToolbar()
+        self.saveCurrentVideoStateIfNeeded()
     }
     
     @IBAction func tapResultsButton(_ sender: Any) {
-        // 結果パネルの表示をアニメーション切替
         UIView.animate(withDuration: 0.3, delay: 0, options: .curveEaseOut, animations: {
             self.resultsShadowView.isHidden.toggle()
             self.view.layoutIfNeeded()
         })
+        savePanelVisibilityForCurrentMode()
         updateToolbarButtonColors()
     }
     
@@ -892,6 +1445,7 @@ class AnalysisViewController: UIViewController {
         self.isVideoPaused = true
         
         updateMovieControlUI()
+        self.saveCurrentVideoStateIfNeeded()
         self.onMovieStateChanged?()
     }
     
@@ -924,8 +1478,8 @@ class AnalysisViewController: UIViewController {
             
             self.saveToUserDefaults(log: newLog)
             self.hasCompletedVideo = false
-            
-            self.resultsShadowView.isHidden = true
+            self.saveCurrentVideoStateIfNeeded()
+            self.onMovieStateChanged?()
             updateToolbarButtonColors()
         }
         
@@ -1000,36 +1554,94 @@ class AnalysisViewController: UIViewController {
         updateMovieControlUI()
     }
     
-    @IBAction func tapCountResetButton(_ sender: Any) {
-        let alert = UIAlertController(
-            title: NSLocalizedString("common.clear", comment: ""),
-            message: NSLocalizedString("analysis.clear.message", comment: ""),
-            preferredStyle: .alert
-        )
-        let resetAction = UIAlertAction(title: NSLocalizedString("analysis.clear.action", comment: ""), style: .destructive) { [weak self] _ in
-            guard let self = self else { return }
-            
-            // 追跡対象を維持したままカウント値のみリセット
-            self.multipleObjectTrackingCounter.clearCountDataOnly()
-            
-            // 結果パネルの表示を更新
-            self.updateResultsView(
-                objectCounter: self.multipleObjectTrackingCounter.objectCounter,
-                totalCount: self.multipleObjectTrackingCounter.totalCount,
-                objectLabels: self.multipleObjectTrackingCounter.objectLabels
-            )
-            // 再描画してカウント済み枠表示を解除
-            if self.currentMode == .stillImage || self.isVideoPaused {
-                if let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
-                    self.renderAndUpdateUI(pixelBuffer: lastBuffer)
+    /// カウントリセットを実行する（rewindVideo == true の場合は動画も先頭へ巻き戻す）
+    private func performCountReset(rewindVideo: Bool) {
+        if self.currentMode == .camera || self.currentMode == .movieFile {
+            if self.countingDisplayMode == .cumulativeRunning || self.countingDisplayMode == .cumulativePaused {
+                // 累積カウント中・一時停止中からのリセットは、ライブカウントをオンにせず待機状態（オフ）へ戻す
+                self.isCountingVideo = false
+                self.isCameraCounting = false
+                self.hasCompletedVideo = false
+                if self.currentEngineMode == .counting {
+                    self.switchAnalysisEngine(to: .preview)
                 }
+                self.countingDisplayMode = .livePaused
+                self.multipleObjectTrackingCounter.resetToLiveCount()
+            } else {
+                // ライブカウント停止中・ライブカウント中：追跡対象を維持したままカウント値のみリセット
+                self.multipleObjectTrackingCounter.clearCountDataOnly()
             }
+        } else {
+            // 静止画モード：追跡対象を維持したままカウント値のみリセット
+            self.multipleObjectTrackingCounter.clearCountDataOnly()
         }
         
-        let cancelAction = UIAlertAction(title: NSLocalizedString("common.cancel", comment: ""), style: .cancel)
-        alert.addAction(resetAction)
-        alert.addAction(cancelAction)
-        present(alert, animated: true)
+        if rewindVideo && self.currentMode == .movieFile, let player = self.player {
+            player.pause()
+            self.isVideoPaused = true
+            self.multipleObjectTrackingCounter.trackedObjects.removeAll()
+            self.lastProcessedTime = .zero
+            self.timeSlider.value = 0
+            self.updateTimeLabel(seconds: 0)
+            player.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.updateMovieControlUI()
+                    self?.saveCurrentVideoStateIfNeeded()
+                }
+            }
+        } else if let lastBuffer = self.multipleObjectTrackingCounter.newPixelBuffer {
+            self.renderAndUpdateUI(pixelBuffer: lastBuffer)
+        }
+        
+        self.updateResultsView(
+            objectCounter: self.multipleObjectTrackingCounter.objectCounter,
+            totalCount: self.multipleObjectTrackingCounter.totalCount,
+            objectLabels: self.multipleObjectTrackingCounter.objectLabels
+        )
+        self.updateAlertBorderVisual()
+        self.updateBottomToolbar()
+        self.updateMovieControlUI()
+        self.saveCurrentVideoStateIfNeeded()
+        self.onMovieStateChanged?()
+    }
+
+    @IBAction func tapCountResetButton(_ sender: Any) {
+        if currentMode == .movieFile && isVideoPastStart() {
+            presentIconSelectionSheet(
+                title: NSLocalizedString("common.reset", comment: ""),
+                message: NSLocalizedString("analysis.clear.video_message", comment: ""),
+                symbolName: "arrow.counterclockwise",
+                options: [
+                    IconSelectionOption(
+                        title: NSLocalizedString("analysis.clear.reset_and_rewind", comment: ""),
+                        isDestructive: true
+                    ) { [weak self] in
+                        self?.performCountReset(rewindVideo: true)
+                    },
+                    IconSelectionOption(
+                        title: NSLocalizedString("analysis.clear.reset_only", comment: ""),
+                        isDestructive: true
+                    ) { [weak self] in
+                        self?.performCountReset(rewindVideo: false)
+                    }
+                ]
+            )
+            return
+        }
+        
+        presentIconSelectionSheet(
+            title: NSLocalizedString("common.reset", comment: ""),
+            message: NSLocalizedString("analysis.clear.message", comment: ""),
+            symbolName: "arrow.counterclockwise",
+            options: [
+                IconSelectionOption(
+                    title: NSLocalizedString("analysis.clear.action", comment: ""),
+                    isDestructive: true
+                ) { [weak self] in
+                    self?.performCountReset(rewindVideo: false)
+                }
+            ]
+        )
     }
     
     func updateMovieControlUI() {
@@ -1135,6 +1747,7 @@ class AnalysisViewController: UIViewController {
         let time = CMTime(seconds: Double(sender.value), preferredTimescale: 600)
         player?.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             self?.isSeeking = false
+            self?.saveCurrentVideoStateIfNeeded()
         }
     }
     
@@ -1177,6 +1790,10 @@ class AnalysisViewController: UIViewController {
         self.showAllLabels = defaults.bool(forKey: Constants.showAllLabelsKey)
         self.showCountingLine = defaults.bool(forKey: Constants.showCountingLineKey)
         self.showConfidenceScore = defaults.bool(forKey: Constants.showConfidenceScoreKey)
+        self.enableAlertBorder = defaults.object(forKey: Constants.alertBorderKey) as? Bool ?? Constants.defaultAlertBorder
+        self.enableEdgeFrameCount = defaults.object(forKey: Constants.edgeFrameCountKey) as? Bool ?? Constants.defaultEdgeFrameCount
+        self.updateAlertBorderVisual()
+        self.syncSafeRenderSettings()
         
         let alpha = defaults.float(forKey: Constants.transparencyKey)
         if !workspaceView.isDocked(preferenceShadowView) {
@@ -1209,6 +1826,9 @@ class AnalysisViewController: UIViewController {
     // MARK: - Common Analysis Core
     func processFrame(pixelBuffer: CVPixelBuffer) {
         multipleObjectTrackingCounter.analyze(pixelBuffer: pixelBuffer, orientation: self.orientation)
+        if self.countingDisplayMode == .liveCount {
+            multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: true)
+        }
         renderAndUpdateUI(pixelBuffer: pixelBuffer)
     }
     
@@ -1238,12 +1858,13 @@ class AnalysisViewController: UIViewController {
             guard let self = self else { return }
             self.displayView.image = drawnImage
             self.updateResultsView(objectCounter: currentCounter, totalCount: currentTotal, objectLabels: currentLabels)
+            self.updateAlertBorderVisual()
         }
     }
     
     // MARK: - Engine Switcher (ハイブリッドエンジン)
     
-    func switchAnalysisEngine(to mode: AnalysisEngineMode) {
+    func switchAnalysisEngine(to mode: AnalysisEngineMode, startTimeOverride: CMTime? = nil) {
         self.currentEngineMode = mode
         
         switch mode {
@@ -1270,7 +1891,7 @@ class AnalysisViewController: UIViewController {
             setMovieControlsVisibility(isCounting: true)
             
             guard let player = player, let asset = player.currentItem?.asset else { return }
-            let currentTime = player.currentTime()
+            let currentTime = startTimeOverride ?? player.currentTime()
             
             Task {
                 do {
@@ -1294,11 +1915,7 @@ class AnalysisViewController: UIViewController {
         
         let currentContext = self.ciContext!
         let currentVideoOrientation = self.videoImageOrientation
-        let currentLineWidth = self.frameLineWidth
-        let currentFontSize = self.labelFontSize
-        let currentShowLine = self.showCountingLine
-        let currentScreenWidth = self.currentDisplaySize
-        let currentShowConfidence = self.showConfidenceScore
+        self.syncSafeRenderSettings()
         
         backgroundAnalysisTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self = self else { return }
@@ -1346,19 +1963,20 @@ class AnalysisViewController: UIViewController {
                                     let currentTotal = tracker.totalCount
                                     let currentLabels = tracker.objectLabels
                                     let latestZoom = self.safeZoom.scale
+                                    let latestRender = self.safeRenderSettings.snapshot()
                                     // 2. 検出結果を描画
                                     let drawnImage = self.drawBox(
                                         pixelBuffer: pixelBuffer,
                                         objects: currentObjects,
                                         ciContext: currentContext,
                                         orientation: currentVideoOrientation,
-                                        lineWidth: currentLineWidth,
-                                        fontSize: currentFontSize,
-                                        showLine: currentShowLine,
+                                        lineWidth: latestRender.lineWidth,
+                                        fontSize: latestRender.fontSize,
+                                        showLine: latestRender.showLine,
                                         tracker: tracker,
                                         isDragging: false,
-                                        screenSize: currentScreenWidth,
-                                        showConfidence: currentShowConfidence,
+                                        screenSize: latestRender.screenSize,
+                                        showConfidence: latestRender.showConfidence,
                                         zoomScale: latestZoom
                                     )
                                     
@@ -1375,6 +1993,7 @@ class AnalysisViewController: UIViewController {
                                             self.displayView.image = image
                                         }
                                         self.updateResultsView(objectCounter: currentCounter, totalCount: currentTotal, objectLabels: currentLabels)
+                                        self.updateAlertBorderVisual()
                                     }
                                 }
                             }
@@ -1385,12 +2004,9 @@ class AnalysisViewController: UIViewController {
                 }
                 
                 if reader.status == .completed && !Task.isCancelled {
-                    tracker.countFramingObjects(isConfirmed: true)
+                    // 動画末尾到達時：設定に応じて終了時フレームカウントを実行（tapCountStopButton 内で一元処理）
                     await MainActor.run {
                         self.hasCompletedVideo = true
-                        if let lastBuffer = tracker.newPixelBuffer {
-                            self.renderAndUpdateUI(pixelBuffer: lastBuffer)
-                        }
                         self.tapCountStopButton(self)
                     }
                 }
@@ -1440,11 +2056,19 @@ extension AnalysisViewController: AVCaptureVideoDataOutputSampleBufferDelegate {
         guard !isConfiguringCaptureSession else { return }
         isConfiguringCaptureSession = true
         let outputQueue = self.videoOutputQueue
+        let requestedCameraID = self.selectedCameraUniqueID
         
         Self.cameraSessionQueue.async { [weak self] in
             guard let self = self else { return }
             
-            guard let device = AVCaptureDevice.default(for: .video) else {
+            let device: AVCaptureDevice?
+            if let cameraID = requestedCameraID, let specificDevice = AVCaptureDevice(uniqueID: cameraID) {
+                device = specificDevice
+            } else {
+                device = AVCaptureDevice.default(for: .video)
+            }
+            
+            guard let device = device else {
                 DispatchQueue.main.async { self.isConfiguringCaptureSession = false }
                 self.debugLog("カメラデバイスが見つかりません")
                 return
@@ -1480,9 +2104,17 @@ extension AnalysisViewController: AVCaptureVideoDataOutputSampleBufferDelegate {
             self.applyVideoOrientation(targetOrientation, to: session)
             session.commitConfiguration()
             
+            let rotationStorageKey = self.cameraRotationStorageKey(for: device)
+            let savedRotationSteps = ((UserDefaults.standard.integer(forKey: rotationStorageKey) % 4) + 4) % 4
+            LastSessionStore.saveLastCamera(device: device)
+            
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.captureSession = session
+                self.activeCameraRotationKey = rotationStorageKey
+                self.baseImageOrientation = .up
+                self.userRotationSteps = savedRotationSteps
+                self.applyEffectiveImageOrientation()
                 self.isConfiguringCaptureSession = false
                 
                 guard self.isViewVisible, self.currentMode == .camera else { return }
@@ -1541,9 +2173,83 @@ extension AnalysisViewController: AVCaptureVideoDataOutputSampleBufferDelegate {
     @objc private func handleAppDidBecomeActive() {
         restartCaptureSessionIfNeeded()
     }
+
+    @objc private func handleAppWillResignOrBackground() {
+        saveCurrentVideoStateIfNeeded()
+    }
+
+    /// 外部カメラが解析中に接続された場合、カメラ切替ボタンの表示状態を更新する
+    @objc private func handleCameraDeviceConnected(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.currentMode == .camera else { return }
+            self.updateNavigationBar()
+        }
+    }
+
+    /// 外部カメラが解析中に抜かれた場合、内蔵カメラへ安全にフォールバックする
+    @objc private func handleCameraDeviceDisconnected(_ notification: Notification) {
+        guard let disconnectedDevice = notification.object as? AVCaptureDevice else { return }
+        let disconnectedID = disconnectedDevice.uniqueID
+        let disconnectedName = disconnectedDevice.localizedName
+        
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.currentMode == .camera else { return }
+            self.updateNavigationBar()
+            
+            let activeInputDevice = (self.captureSession?.inputs.first as? AVCaptureDeviceInput)?.device
+            let matchesActive = (activeInputDevice?.uniqueID == disconnectedID)
+                || (self.selectedCameraUniqueID == disconnectedID)
+            guard matchesActive else { return }
+            
+            self.debugLog("使用中のカメラが切断されました: \(disconnectedName)")
+            self.stopCaptureSession()
+            self.captureSession = nil
+            self.selectedCameraUniqueID = nil
+            
+            let hasFallback = (AVCaptureDevice.default(for: .video) != nil)
+            if hasFallback && self.isViewVisible {
+                self.setupCaptureSession()
+            }
+            
+            guard self.isViewVisible else { return }
+            let messageKey = hasFallback
+                ? "camera.external_disconnected.fallback_message"
+                : "camera.external_disconnected.no_fallback_message"
+            let alert = UIAlertController(
+                title: NSLocalizedString("camera.external_disconnected.title", comment: ""),
+                message: NSLocalizedString(messageKey, comment: ""),
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: NSLocalizedString("common.ok", comment: ""), style: .default))
+            self.present(alert, animated: true)
+        }
+    }
     
     nonisolated private func applyVideoOrientation(_ orientation: UIInterfaceOrientation, to session: AVCaptureSession) {
         guard let connection = session.outputs.first?.connection(with: .video) else { return }
+        
+        // USB-C 外部カメラの向き補正
+        if #available(iOS 17.0, *),
+           let inputDevice = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+           inputDevice.deviceType == .external {
+            let targetAngle: CGFloat
+            if ProcessInfo.processInfo.isiOSAppOnMac {
+                // Apple Silicon Mac (Designed for iPad) の互換レイヤーでは 90° が正立向き
+                targetAngle = 90
+            } else {
+                // iPadOS 17+ 実機の USB-C 外部カメラは RotationCoordinator の水平角（通常 0°）を使用
+                let coordinator = AVCaptureDevice.RotationCoordinator(device: inputDevice, previewLayer: nil)
+                targetAngle = coordinator.videoRotationAngleForHorizonLevelCapture
+            }
+            if connection.isVideoRotationAngleSupported(targetAngle) {
+                connection.videoRotationAngle = targetAngle
+            } else if connection.isVideoOrientationSupported {
+                connection.videoOrientation = ProcessInfo.processInfo.isiOSAppOnMac ? .portrait : .landscapeRight
+            }
+            return
+        }
+        
+        guard connection.isVideoOrientationSupported else { return }
         switch orientation {
         case .portrait: connection.videoOrientation = .portrait
         case .landscapeLeft: connection.videoOrientation = .landscapeLeft
@@ -1603,7 +2309,7 @@ extension AnalysisViewController {
     }
 
     private func cleanupCurrentMedia() {
-        self.multipleObjectTrackingCounter.stopCount()
+        self.multipleObjectTrackingCounter.pauseCount()
         self.isCountingVideo = false
         self.isCameraCounting = false
         self.isCameraPaused = false
@@ -1629,32 +2335,95 @@ extension AnalysisViewController {
         self.videoOutput = nil
         
         if let oldURL = self.videoURL {
-            try? FileManager.default.removeItem(at: oldURL)
+            if !LastSessionStore.isPersistentMediaURL(oldURL) {
+                try? FileManager.default.removeItem(at: oldURL)
+            }
             self.videoURL = nil
         }
         
         self.inputImage = nil
         self.imageFileName = nil
+        self.countingDisplayMode = .livePaused
+        self.userRotationSteps = 0
+        self.baseImageOrientation = .up
+        self.applyEffectiveImageOrientation()
+        self.multipleObjectTrackingCounter.resetToLiveCount()
         self.multipleObjectTrackingCounter.trackedObjects.removeAll()
         self.multipleObjectTrackingCounter.resetCount()
         self.displayView.image = nil
+        self.updateAlertBorderVisual()
         self.updateResultsView(objectCounter: [:], totalCount: 0, objectLabels: self.multipleObjectTrackingCounter.objectLabels)
+        self.updateBottomToolbar()
     }
 
     private func openFilePicker(isMovie: Bool) {
-        var config = PHPickerConfiguration()
-        config.selectionLimit = 1
-        config.filter = isMovie ? .videos : .images
+        presentMediaSourceActionSheet(
+            isMovie: isMovie,
+            barButtonItem: reselectButton,
+            onPhotoLibrary: { [weak self] in
+                guard let self = self else { return }
+                var config = PHPickerConfiguration()
+                config.selectionLimit = 1
+                config.filter = isMovie ? .videos : .images
+                let picker = PHPickerViewController(configuration: config)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            },
+            onFiles: { [weak self] in
+                guard let self = self else { return }
+                self.pendingDocumentPickerIsMovie = isMovie
+                let types: [UTType] = isMovie ? [.movie] : [.image]
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+                picker.delegate = self
+                self.present(picker, animated: true)
+            }
+        )
+    }
+
+    /// 動画モードの現在の再生位置・回転・カウント状態を永続保存する
+    func saveCurrentVideoStateIfNeeded() {
+        guard currentMode == .movieFile, let url = self.videoURL else { return }
+        // 動画ファイルが永続領域に存在している場合のみ状態を保存
+        guard LastSessionStore.isPersistentMediaURL(url) else { return }
         
-        let picker = PHPickerViewController(configuration: config)
-        picker.delegate = self
-        present(picker, animated: true)
+        let rawSec: Double
+        if currentEngineMode == .counting {
+            rawSec = CMTimeGetSeconds(self.lastProcessedTime)
+        } else if let player = self.player {
+            rawSec = CMTimeGetSeconds(player.currentTime())
+        } else {
+            rawSec = Double(self.timeSlider?.value ?? 0)
+        }
+        let safeSec = (rawSec.isFinite && !rawSec.isNaN) ? max(0.0, rawSec) : 0.0
+        let modeToSave: CountingDisplayMode = (self.countingDisplayMode == .cumulativeRunning) ? .cumulativePaused : self.countingDisplayMode
+        let activeModelID = self.currentLoadedModelName.isEmpty
+            ? (UserDefaults.standard.string(forKey: Constants.selectedModelKey) ?? ModelManager.shared.safeDefaultModelID)
+            : self.currentLoadedModelName
+        
+        let state = SavedVideoState(
+            fileName: url.lastPathComponent,
+            currentTime: safeSec,
+            userRotationSteps: self.userRotationSteps,
+            countingDisplayModeRaw: modeToSave.rawValue,
+            objectCounter: self.multipleObjectTrackingCounter.objectCounter,
+            objectLabels: self.multipleObjectTrackingCounter.objectLabels,
+            modelID: activeModelID,
+            hasCompletedVideo: self.hasCompletedVideo,
+            analysisEndDate: self.analysisEndDate
+        )
+        LastSessionStore.saveVideoState(state)
     }
 
     func setupVideoPlayer(url: URL) {
         self.isCountingVideo = false
         self.isVideoPaused = true
         self.hasCompletedVideo = false
+        
+        let stateToRestore = self.pendingVideoStateToRestore
+        self.pendingVideoStateToRestore = nil
+        if stateToRestore != nil {
+            self.isSyncingPlayer = true
+        }
         
         self.updateBottomToolbar()
         DispatchQueue.main.async { self.updateMovieControlUI() }
@@ -1678,22 +2447,85 @@ extension AnalysisViewController {
                 let duration = try await asset.load(.duration)
                 self.videoDuration = CMTimeGetSeconds(duration)
                 
+                var loadedBaseOrientation: CGImagePropertyOrientation = .up
                 if let track = try await asset.loadTracks(withMediaType: .video).first {
                     let fps = try await track.load(.nominalFrameRate)
                     self.frameRate = fps > 0 ? fps : 30.0
                     
                     let transform = try await track.load(.preferredTransform)
-                    self.videoImageOrientation = self.getVideoOrientation(from: transform)
-                    self.multipleObjectTrackingCounter.imageOrientation = self.videoImageOrientation
+                    loadedBaseOrientation = self.getVideoOrientation(from: transform)
                 }
                 
                 await MainActor.run {
+                    self.baseImageOrientation = loadedBaseOrientation
                     self.timeSlider.maximumValue = Float(self.videoDuration)
-                    self.timeSlider.value = 0
-                    self.updateTimeLabel(seconds: 0)
                     self.movieLengthLabel.text = self.formatTime(seconds: self.videoDuration)
+                    
+                    if let saved = stateToRestore {
+                        self.userRotationSteps = ((saved.userRotationSteps % 4) + 4) % 4
+                        self.applyEffectiveImageOrientation()
+                        
+                        let activeModelID = self.currentLoadedModelName.isEmpty
+                            ? (UserDefaults.standard.string(forKey: Constants.selectedModelKey) ?? ModelManager.shared.safeDefaultModelID)
+                            : self.currentLoadedModelName
+                        
+                        if saved.modelID == activeModelID {
+                            let restoredMode = CountingDisplayMode(rawValue: saved.countingDisplayModeRaw) ?? .livePaused
+                            self.countingDisplayMode = (restoredMode == .cumulativeRunning) ? .cumulativePaused : restoredMode
+                            self.hasCompletedVideo = saved.hasCompletedVideo
+                            self.analysisEndDate = saved.analysisEndDate
+                            self.multipleObjectTrackingCounter.restoreSavedCounts(
+                                objectCounter: saved.objectCounter,
+                                objectLabels: saved.objectLabels
+                            )
+                        } else {
+                            // モデル変更時はカウント状態のみリセットし、動画と再生位置・回転を維持
+                            self.countingDisplayMode = .livePaused
+                            self.hasCompletedVideo = false
+                            self.analysisEndDate = nil
+                            self.multipleObjectTrackingCounter.resetToLiveCount()
+                        }
+                        
+                        self.updateResultsView(
+                            objectCounter: self.multipleObjectTrackingCounter.objectCounter,
+                            totalCount: self.multipleObjectTrackingCounter.totalCount,
+                            objectLabels: self.multipleObjectTrackingCounter.objectLabels
+                        )
+                        self.updateBottomToolbar()
+                        self.onMovieStateChanged?()
+                        
+                        let maxSeek = max(0.0, self.videoDuration - 0.05)
+                        let targetSec = min(max(0.0, saved.currentTime), maxSeek)
+                        let targetTime = CMTime(seconds: targetSec, preferredTimescale: 600)
+                        self.lastProcessedTime = targetTime
+                        self.timeSlider.value = Float(targetSec)
+                        self.updateTimeLabel(seconds: targetSec)
+                        
+                        if targetSec > 0.01, let player = self.player {
+                            player.seek(to: targetTime, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                                DispatchQueue.main.async {
+                                    guard let self = self else { return }
+                                    self.isSyncingPlayer = false
+                                    self.updateMovieControlUI()
+                                    self.renderCurrentPausedVideoFrameIfAvailable(at: targetTime)
+                                }
+                            }
+                        } else {
+                            self.isSyncingPlayer = false
+                            self.updateMovieControlUI()
+                            self.renderCurrentPausedVideoFrameIfAvailable(at: .zero)
+                        }
+                    } else {
+                        self.userRotationSteps = 0
+                        self.applyEffectiveImageOrientation()
+                        self.timeSlider.value = 0
+                        self.updateTimeLabel(seconds: 0)
+                        self.isSyncingPlayer = false
+                        self.updateMovieControlUI()
+                    }
                 }
             } catch {
+                await MainActor.run { self.isSyncingPlayer = false }
                 self.debugLog("動画情報取得エラー: \(error)")
             }
         }
@@ -1702,6 +2534,29 @@ extension AnalysisViewController {
         displayLink?.add(to: .main, forMode: .common)
     }
     
+    /// 復元シーク完了直後に静止フレームを確実に1回推論・描画する（displayLink 待ちによる無描画を防止）
+    private func renderCurrentPausedVideoFrameIfAvailable(at time: CMTime) {
+        guard currentMode == .movieFile, !isProcessingPreviewFrame, let output = self.videoOutput else { return }
+        let queryTime = output.hasNewPixelBuffer(forItemTime: time) ? time : output.itemTime(forHostTime: CACurrentMediaTime())
+        guard let pixelBuffer = output.copyPixelBuffer(forItemTime: queryTime, itemTimeForDisplay: nil) else { return }
+        
+        self.isProcessingPreviewFrame = true
+        let currentOrientation = self.orientation
+        let tracker = self.multipleObjectTrackingCounter
+        let isLive = (self.countingDisplayMode == .liveCount)
+        
+        Task { @MainActor in
+            await Task.detached(priority: .userInitiated) {
+                tracker.analyze(pixelBuffer: pixelBuffer, orientation: currentOrientation, isStaticAnalysis: true)
+                if isLive {
+                    tracker.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
+                }
+            }.value
+            self.renderAndUpdateUI(pixelBuffer: pixelBuffer)
+            self.isProcessingPreviewFrame = false
+        }
+    }
+
     @objc func displayLinkFired() {
         if self.currentEngineMode == .counting { return }
         if self.isSyncingPlayer { return }
@@ -1737,10 +2592,15 @@ extension AnalysisViewController {
                     
                     let currentOrientation = self.orientation
                     let tracker = self.multipleObjectTrackingCounter
+                    let isLive = (self.countingDisplayMode == .liveCount)
+                    let shouldBuzz = isLive && !self.isVideoPaused && !self.isSliderDragging
                     
                     Task { @MainActor in
                         await Task.detached(priority: .userInitiated) {
                             tracker.analyze(pixelBuffer: pixelBuffer, orientation: currentOrientation)
+                            if isLive {
+                                tracker.syncLiveCountsFromCurrentFrame(triggerBuzzer: shouldBuzz)
+                            }
                         }.value
                         
                         self.renderAndUpdateUI(pixelBuffer: pixelBuffer)
@@ -1776,11 +2636,15 @@ extension AnalysisViewController {
             
             if self.isCountingVideo {
                 self.isCountingVideo = false
+                self.countingDisplayMode = .cumulativePaused
                 self.analysisEndDate = Date()
-                self.multipleObjectTrackingCounter.countFramingObjects(isConfirmed: true)
+                if self.enableEdgeFrameCount {
+                    self.multipleObjectTrackingCounter.finalizeCountImmediately()
+                } else {
+                    self.multipleObjectTrackingCounter.pauseCount()
+                }
                 self.hasCompletedVideo = true
                 self.updateBottomToolbar()
-                self.showResults()
             }
             self.onMovieStateChanged?()
         }
@@ -1805,22 +2669,26 @@ extension AnalysisViewController {
         guard let image = self.inputImage else { return }
         
         // 1. 画像と向きの準備
-        let cgOrientation = image.imageOrientation.cgOrientation
+        self.baseImageOrientation = image.imageOrientation.cgOrientation
+        if !self.hasAppliedInitialStillRotation {
+            self.userRotationSteps = ((self.initialStillRotationSteps % 4) + 4) % 4
+            self.hasAppliedInitialStillRotation = true
+        }
+        self.applyEffectiveImageOrientation()
+        let cgOrientation = self.videoImageOrientation
         let uiOrientation = convertToUIOrientation(cgOrientation)
-        
-        // drawBoxでの描画用に画像の向きを保持
-        self.videoImageOrientation = cgOrientation
-        self.multipleObjectTrackingCounter.imageOrientation = cgOrientation
         
         guard let ciImage = CIImage(image: image),
               let pixelBuffer = ciImage.toPixelBuffer() else { return }
         
-        // 2. 解析を実行
+        // 2. 解析を実行（静止画は開いた時点で画面内全オブジェクトを自動カウント）
+        self.countingDisplayMode = .liveCount
         self.multipleObjectTrackingCounter.analyze(
             pixelBuffer: pixelBuffer,
             orientation: uiOrientation,
             isStaticAnalysis: true
         )
+        self.multipleObjectTrackingCounter.syncLiveCountsFromCurrentFrame(triggerBuzzer: false)
         
         // 解析結果を描画して表示
         self.renderAndUpdateUI(pixelBuffer: pixelBuffer)
@@ -2364,24 +3232,35 @@ extension AnalysisViewController {
                 self.renderAndUpdateUI(pixelBuffer: lastBuffer)
             }
         }
-        // 2. それ以外のタップ時はフリーズを切り替え
+        // 2. それ以外の画面タップ：カメラは常に一時停止／再開のみ（カウントと非連動）、動画はモードに応じて操作
         else if currentMode == .camera {
-            self.isCameraPaused.toggle()
-            
-            // PAUSEDバッジの表示をアニメーション更新
-            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-                // フリーズ中なら不透明（1.0）、動いていれば透明（0.0）
-                self.pauseBadge.alpha = self.isCameraPaused ? 1.0 : 0.0
-                // 出る時は元のサイズ（identity）、消える時は少し縮む（0.8）
-                self.pauseBadge.transform = self.isCameraPaused ? .identity : CGAffineTransform(scaleX: 0.8, y: 0.8)
-            }
-            
-            if self.isCameraPaused {
+            setCameraPaused(!self.isCameraPaused, haptic: true)
+        } else if currentMode == .movieFile {
+            switch countingDisplayMode {
+            case .liveCount, .livePaused:
+                if self.isVideoPaused {
+                    if self.isVideoAtEnd() {
+                        self.player?.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+                    }
+                    tapPlayButton(self)
+                    lightFeedback.impactOccurred()
+                    lightFeedback.prepare()
+                } else {
+                    tapPauseButton(self)
+                    heavyFeedback.impactOccurred()
+                    heavyFeedback.prepare()
+                }
+            case .cumulativeRunning:
                 heavyFeedback.impactOccurred()
-                heavyFeedback.prepare() // 次回用prepare
-            } else {
+                heavyFeedback.prepare()
+                tapCountStopButton(self)
+            case .cumulativePaused:
+                if isVideoAtEnd() {
+                    return
+                }
                 lightFeedback.impactOccurred()
-                lightFeedback.prepare() // 次回用prepare
+                lightFeedback.prepare()
+                tapCountStartButton(self)
             }
         }
     }
@@ -2466,8 +3345,8 @@ extension AnalysisViewController: UIGestureRecognizerDelegate {
                 return false
             }
             
-            // 2. 設定・結果パネル上のタッチは対象外（ドラッグ・リサイズ操作を優先）
-            if view == self.preferenceShadowView || view == self.resultsShadowView {
+            // 2. 設定・結果パネルやツールバー上のタッチは対象外
+            if view == self.preferenceShadowView || view == self.resultsShadowView || view == self.bottomToolbar || view == self.movieButtonsStackView {
                 return false
             }
             
@@ -2490,6 +3369,49 @@ extension AnalysisViewController {
     }
 }
 
+// MARK: - 解析画面内でのメディア再選択共通処理
+extension AnalysisViewController {
+    private func loadNewlyPickedVideo(_ tempURL: URL) {
+        let persistedURL = LastSessionStore.persistPickedVideo(from: tempURL) ?? tempURL
+        let activeModelID = self.currentLoadedModelName.isEmpty
+            ? (UserDefaults.standard.string(forKey: Constants.selectedModelKey) ?? ModelManager.shared.safeDefaultModelID)
+            : self.currentLoadedModelName
+        let initialState = SavedVideoState(
+            fileName: persistedURL.lastPathComponent,
+            currentTime: 0,
+            userRotationSteps: 0,
+            countingDisplayModeRaw: CountingDisplayMode.livePaused.rawValue,
+            objectCounter: [:],
+            objectLabels: [],
+            modelID: activeModelID,
+            hasCompletedVideo: false,
+            analysisEndDate: nil
+        )
+        LastSessionStore.saveVideoState(initialState)
+        
+        self.pendingVideoStateToRestore = nil
+        self.cleanupCurrentMedia()
+        self.videoURL = persistedURL
+        self.currentMode = .movieFile
+        self.updateNavigationBar()
+        self.setupModel()
+    }
+
+    private func loadNewlyPickedStillImage(_ image: UIImage, fileName: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            LastSessionStore.persistPickedStillImage(image: image, originalFileName: fileName)
+        }
+        self.initialStillRotationSteps = 0
+        self.hasAppliedInitialStillRotation = false
+        self.cleanupCurrentMedia()
+        self.inputImage = image
+        self.currentMode = .stillImage
+        self.imageFileName = fileName
+        self.updateNavigationBar()
+        self.setupModel()
+    }
+}
+
 // MARK: - PHPickerViewControllerDelegate (再選択用)
 extension AnalysisViewController: PHPickerViewControllerDelegate {
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
@@ -2501,25 +3423,26 @@ extension AnalysisViewController: PHPickerViewControllerDelegate {
         self.suspendCurrentMedia()
         
         self.processPickedMedia(provider: provider) { [weak self] videoURL in
-            // 動画の場合
-            self?.cleanupCurrentMedia()
-            self?.videoURL = videoURL
-            self?.currentMode = .movieFile
-            self?.updateNavigationBar()
-            self?.setupModel()
-            
+            self?.loadNewlyPickedVideo(videoURL)
         } onImageLoaded: { [weak self] image, fileName in
-            
-            // 静止画の場合
-            self?.cleanupCurrentMedia()
-            self?.inputImage = image
-            self?.currentMode = .stillImage
-            
-            // ファイル名を保持
-            self?.imageFileName = fileName
-            
-            self?.updateNavigationBar()
-            self?.setupModel()
+            self?.loadNewlyPickedStillImage(image, fileName: fileName)
+        }
+    }
+}
+
+// MARK: - UIDocumentPickerDelegate (再選択用: ファイル・クラウドストレージ対応)
+extension AnalysisViewController: UIDocumentPickerDelegate {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let isMovie = self.pendingDocumentPickerIsMovie
+        
+        // 一時停止
+        self.suspendCurrentMedia()
+        
+        self.processPickedDocument(url: url, isMovie: isMovie) { [weak self] videoURL in
+            self?.loadNewlyPickedVideo(videoURL)
+        } onImageLoaded: { [weak self] image, fileName in
+            self?.loadNewlyPickedStillImage(image, fileName: fileName)
         }
     }
 }

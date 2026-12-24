@@ -36,8 +36,8 @@
 /* Class = "UIButton"; configuration.title = "保存"; ObjectID = "T4u-Qp-zHB"; */
 "T4u-Qp-zHB.configuration.title" = "保存";
 
-/* Class = "UIButton"; configuration.title = "クリア"; ObjectID = "dqg-h0-Vd7"; */
-"dqg-h0-Vd7.configuration.title" = "クリア";
+/* Class = "UIButton"; configuration.title = "リセット"; ObjectID = "dqg-h0-Vd7"; */
+"dqg-h0-Vd7.configuration.title" = "リセット";
 
 /* Class = "UITableViewSection"; headerTitle = "モデルファイル選択と管理"; ObjectID = "hFB-ZW-wRE"; */
 "hFB-ZW-wRE.headerTitle" = "モデルファイル選択と管理";
@@ -99,6 +99,14 @@
 "Pa1-4z-WCf.segmentTitles[0]" = "する";
 "Pa1-4z-WCf.segmentTitles[1]" = "しない";
 
+/* Class = "UITableViewSection"; headerTitle = "開始・終了時の画面内カウント"; ObjectID = "eFc-10-Sec"; */
+"eFc-10-Sec.headerTitle" = "開始・終了時の画面内カウント";
+"eFc-10-Sec.footerTitle" = "連続カウントの開始時と終了時に、画面内の物体も自動でカウントします";
+
+/* Class = "UISegmentedControl"; ObjectID = "eFc-50-Seg"; */
+"eFc-50-Seg.segmentTitles[0]" = "する";
+"eFc-50-Seg.segmentTitles[1]" = "しない";
+
 /* Class = "UITableViewSection"; headerTitle = "カウント時のフィードバック"; ObjectID = "cXA-MA-H5n"; */
 "cXA-MA-H5n.headerTitle" = "カウント時のフィードバック";
 "cXA-MA-H5n.footerTitle" = "音と振動でお知らせ";
@@ -106,6 +114,14 @@
 /* Class = "UISegmentedControl"; ObjectID = "ZnI-1o-kZn"; */
 "ZnI-1o-kZn.segmentTitles[0]" = "する";
 "ZnI-1o-kZn.segmentTitles[1]" = "しない";
+
+/* Class = "UITableViewSection"; headerTitle = "警告時の赤枠表示"; ObjectID = "aBr-10-Sec"; */
+"aBr-10-Sec.headerTitle" = "警告時の赤枠表示";
+"aBr-10-Sec.footerTitle" = "警告音に設定したラベルを検出すると画面周囲を赤枠で強調します";
+
+/* Class = "UISegmentedControl"; ObjectID = "aBr-50-Seg"; */
+"aBr-50-Seg.segmentTitles[0]" = "する";
+"aBr-50-Seg.segmentTitles[1]" = "しない";
 
 /* Class = "UITableViewSection"; headerTitle = "合計の表示"; ObjectID = "f5b-GQ-LT2"; */
 "f5b-GQ-LT2.headerTitle" = "合計の表示";

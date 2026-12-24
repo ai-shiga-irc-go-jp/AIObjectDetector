@@ -35,7 +35,6 @@
 "main.history.export.select_error" = "Please select history items to export.";
 "main.button.video_count" = "Video File Count";
 "main.button.video_count_running" = "Video File Count (Counting)";
-"main.button.video_count_completed" = "Video File Count (Completed)";
 "log_detail.delete.message" = "Are you sure you want to delete this record?";
 
 /* CSV Export */
@@ -47,17 +46,42 @@
 
 /* Analysis Screen & Loading */
 "analysis.loading.model" = "Preparing AI model...";
+"analysis.button.rotate" = "Rotate 90 Degrees";
+"analysis.button.switch_camera" = "Switch Camera";
+"analysis.button.live_count" = "Live Count";
+"analysis.live_count_return.title" = "Live Count";
+"analysis.live_count_return.message" = "Reset the count and start Live Count?";
+"analysis.live_count_return.action" = "Reset & Start";
 "analysis.save.title" = "Save Count Record";
 "analysis.save.message" = "Enter a title";
 "analysis.save.placeholder" = "Title";
 "analysis.clear.message" = "Reset all counts to zero?";
-"analysis.clear.action" = "Clear";
+"analysis.clear.action" = "Reset";
+"analysis.clear.video_message" = "Choose how to reset.";
+"analysis.clear.reset_and_rewind" = "Reset & Rewind to Start";
+"analysis.clear.reset_only" = "Reset Count Only";
+"analysis.restart_from_start.title" = "Continuous Count";
+"analysis.restart_from_start.message_with_count" = "Reset the count and start counting from the beginning of the video?";
+"analysis.restart_from_start.message_empty" = "Start counting from the beginning of the video?";
+"analysis.restart_from_start.action" = "Count from Start";
 "analysis.default_title.camera" = "Real-Time Count Record";
 "analysis.default_title.image_fallback" = "Image";
 "analysis.default_title.file_format" = "Count Record - %@";
 "analysis.default_title.video_fallback" = "Video Count Record";
 "loading.preparing_video" = "Preparing video...";
 "loading.loading_image" = "Loading image...";
+"media_picker.sheet.video_title" = "Select Video";
+"media_picker.sheet.image_title" = "Select Image";
+"media_picker.sheet.photo_library" = "Photo Library";
+"media_picker.sheet.files" = "Files";
+"media_picker.error.load_failed" = "Failed to load the selected file. Please check that the format is supported.";
+"camera_picker.sheet.title" = "Select Camera";
+"camera_picker.builtin_back" = "Built-in Camera (Back)";
+"camera_picker.builtin_front" = "Built-in Camera (Front)";
+"camera_picker.external_format" = "External Camera: %@";
+"camera.external_disconnected.title" = "External Camera Disconnected";
+"camera.external_disconnected.fallback_message" = "Switched to the built-in camera.";
+"camera.external_disconnected.no_fallback_message" = "No available camera was found.";
 
 /* Settings & Support */
 "settings.reset.title" = "Reset Settings";
